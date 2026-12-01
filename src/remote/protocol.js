@@ -19,8 +19,9 @@
  *  20  f32  encodeMs     time to encode colour + depth
  *  24  u16  width,  26 u16 height
  *  28  u8   colorFormat  COLOR_FORMATS index (image bytes; rows bottom-to-top, sRGB)
- *  29  u8   depthFormat  DEPTH_FORMATS index (Uint16 window depth, 65535 = far/background; rows bottom-to-top)
- *  30  u16  reserved
+ *  29  u8   depthFormat  DEPTH_FORMATS index (see "Depth encoding" below; rows bottom-to-top)
+ *  30  u8   depthFlags   DEPTH_DEFLATE | DEPTH_DELTA
+ *  31  u8   reserved
  *  32  u32  colorBytes,  36 u32 depthBytes
  *  40  f64  view[16],  168 f64 projection[16]   the camera actually used (copied from the request)
  * 296  colour bytes, then depth bytes
@@ -34,7 +35,18 @@ export const MSG_FRAME = 2;
 export const EYES = ["left", "right"];
 export const AXES = ["x", "y", "z"];
 export const COLOR_FORMATS = ["image/jpeg", "image/webp", "image/png"];
-export const DEPTH_FORMATS = ["uint16", "uint16-deflate"];
+/**
+ * Depth encoding. Each texel becomes an integer q in [0, M-1], M = 2^bits - 1 meaning background (far plane).
+ *   window16: q = round(window depth × 65535), window depth in [0, 1] (non-linear in distance)
+ *   linear16 / linear12 / linear8: q = round(t × (M-1)), t = (distance − near) / (far − near) along the face normal,
+ *     i.e. linear inside the box (near = facing face, far = opposite face). near and far come from the projection.
+ * Flags: DEPTH_DELTA (12/16 bits): per-row difference to the left neighbour (mod 2^16), then the high bytes of all
+ *   texels followed by the low bytes; DEPTH_DEFLATE: the result is deflated.
+ */
+export const DEPTH_FORMATS = ["window16", "linear16", "linear12", "linear8"];
+export const DEPTH_BITS = [16, 16, 12, 8];
+export const DEPTH_DEFLATE = 1;
+export const DEPTH_DELTA = 2;
 
 const REQUEST_BYTES = 272;
 const FRAME_HEADER_BYTES = 296;
@@ -73,7 +85,7 @@ export function decodeRequest(buffer) {
 }
 
 /**
- * @param {object} h  request fields + renderMs, encodeMs, width, height, colorFormat, depthFormat
+ * @param {object} h  request fields + renderMs, encodeMs, width, height, colorFormat, depthFormat, depthFlags
  * @param {Uint8Array} color
  * @param {Uint8Array} depth
  */
@@ -92,6 +104,7 @@ export function encodeFrame(h, color, depth) {
 	v.setUint16(26, h.height, true);
 	v.setUint8(28, h.colorFormat);
 	v.setUint8(29, h.depthFormat);
+	v.setUint8(30, h.depthFlags);
 	v.setUint32(32, color.byteLength, true);
 	v.setUint32(36, depth.byteLength, true);
 	writeMatrix(v, 40, h.view);
@@ -110,7 +123,7 @@ export function decodeFrame(buffer) {
 		frameId: v.getUint32(4, true), requestTime: v.getFloat64(8, true),
 		renderMs: v.getFloat32(16, true), encodeMs: v.getFloat32(20, true),
 		width: v.getUint16(24, true), height: v.getUint16(26, true),
-		colorFormat: v.getUint8(28), depthFormat: v.getUint8(29),
+		colorFormat: v.getUint8(28), depthFormat: v.getUint8(29), depthFlags: v.getUint8(30),
 		view: readMatrix(v, 40), projection: readMatrix(v, 168),
 		color: new Uint8Array(buffer, FRAME_HEADER_BYTES, colorBytes),
 		depth: new Uint8Array(buffer, FRAME_HEADER_BYTES + colorBytes, depthBytes),
@@ -176,4 +189,63 @@ export async function deflate(bytes) {
 }
 export async function inflate(bytes) {
 	return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+}
+
+/// Depth encoding / decoding (see DEPTH_FORMATS)
+
+/**
+ * Quantized depth values -> bytes (before deflate).
+ * @param {Uint16Array} q  one value per texel, rows bottom-to-top
+ */
+export function packDepth(q, width, bits, delta) {
+	const n = q.length;
+	if (bits <= 8) return Uint8Array.from(q);
+	let v = q;
+	if (delta) {
+		v = new Uint16Array(n);
+		for (let i = 0; i < n; i++) v[i] = (q[i] - (i % width ? q[i - 1] : 0)) & 0xffff;
+		const out = new Uint8Array(2 * n);
+		for (let i = 0; i < n; i++) { out[i] = v[i] >> 8; out[n + i] = v[i] & 255; }
+		return out;
+	}
+	return new Uint8Array(v.buffer.slice(0));
+}
+
+/** Bytes (after inflate) -> quantized depth values. */
+export function unpackDepth(bytes, n, width, bits, delta) {
+	if (bits <= 8) return Uint16Array.from(bytes.subarray(0, n));
+	if (!delta) return new Uint16Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + 2 * n));
+	const q = new Uint16Array(n);
+	for (let i = 0; i < n; i++) {
+		const d = (bytes[i] << 8) | bytes[n + i];
+		q[i] = (d + (i % width ? q[i - 1] : 0)) & 0xffff;
+	}
+	return q;
+}
+
+/** near / far distances of a (column-major) perspective projection. */
+export function projectionNearFar(p) {
+	const A = p[10], B = p[14];
+	return { near: B / (A - 1), far: B / (A + 1), A, B };
+}
+
+/**
+ * Quantized depth -> window depth in [0, 1] (1 = background), as the display shaders expect.
+ * @param {Float32Array} out
+ */
+export function depthToWindow(q, format, projection, out) {
+	const bits = DEPTH_BITS[format];
+	const M = 2 ** bits - 1;
+	if (DEPTH_FORMATS[format] === "window16") {
+		for (let i = 0; i < q.length; i++) out[i] = q[i] / 65535;
+		return out;
+	}
+	const { near, far, A, B } = projectionNearFar(projection);
+	const scale = (far - near) / (M - 1);
+	for (let i = 0; i < q.length; i++) {
+		if (q[i] >= M) { out[i] = 1; continue; }
+		const distance = near + q[i] * scale;
+		out[i] = ((B - A * distance) / distance) * 0.5 + 0.5; // ndc z = (A·z + B) / −z with z = −distance
+	}
+	return out;
 }

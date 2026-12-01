@@ -19,12 +19,26 @@ export default class RemoteFrameSource {
 	#textures = new Map(); // FaceFrame -> { color, depth, data }
 	#reassembler = new P.Reassembler((buffer) => this.#onMessage(buffer));
 	#window = { start: performance.now(), frames: 0, bytes: 0, rtt: 0, decode: 0, render: 0, encode: 0 };
+	#decoding = new Map(); // "eye/axis" -> { busy, next: ArrayBuffer | null }
+	#workers = [];
+	#jobs = new Map();
+	#nextJob = 0;
 
 	/** Shown in the GUI. Times in ms; ageMs = age of the displayed frames (now − request time). */
 	stats = { state: "disconnected", fps: 0, Mbps: 0, rttMs: 0, ageMs: 0, renderMs: 0, encodeMs: 0, decodeMs: 0 };
 
-	constructor() {
+	constructor({ workers = 2 } = {}) {
 		setInterval(() => this.#updateStats(), 1000);
+		for (let i = 0; i < workers; i++) {
+			const worker = new Worker(new URL("./frameDecoder.worker.js", import.meta.url), { type: "module" });
+			worker.busy = 0;
+			worker.onmessage = ({ data }) => {
+				worker.busy--;
+				this.#jobs.get(data.id)(data);
+				this.#jobs.delete(data.id);
+			};
+			this.#workers.push(worker);
+		}
 	}
 
 	get connected() {
@@ -70,34 +84,52 @@ export default class RemoteFrameSource {
 		}));
 	}
 
-	async #onMessage(buffer) {
+	/**
+	 * Decoding runs in a worker pool. Per face, at most one frame is being decoded; frames arriving
+	 * meanwhile replace each other (only the latest is decoded next).
+	 */
+	#onMessage(buffer) {
 		if (P.messageType(buffer) !== P.MSG_FRAME) return;
 		const h = P.decodeFrame(buffer);
-		const frame = this.#frames.get(`${P.EYES[h.eye]}/${P.AXES[h.axis]}`);
-		if (!frame) return;
-
-		const t0 = performance.now();
-		const [bitmap, depthBytes] = await Promise.all([
-			createImageBitmap(new Blob([h.color], { type: P.COLOR_FORMATS[h.colorFormat] }), {
-				imageOrientation: "none", premultiplyAlpha: "none", colorSpaceConversion: "none",
-			}),
-			P.DEPTH_FORMATS[h.depthFormat] === "uint16-deflate" ? P.inflate(h.depth) : h.depth.slice(),
-		]);
-		// Decoding is asynchronous: drop a frame overtaken by a newer one.
-		if (h.frameId <= frame.frameId) { bitmap.close(); return; }
-		this.#apply(frame, h, bitmap, new Uint16Array(depthBytes.buffer, depthBytes.byteOffset, depthBytes.byteLength / 2));
-
-		const now = performance.now();
-		const w = this.#window;
-		w.frames++;
-		w.bytes += h.bytes;
-		w.rtt += now - h.requestTime;
-		w.decode += now - t0;
-		w.render += h.renderMs;
-		w.encode += h.encodeMs;
+		const key = `${P.EYES[h.eye]}/${P.AXES[h.axis]}`;
+		const frame = this.#frames.get(key);
+		if (!frame || h.frameId <= frame.frameId) return;
+		this.#window.bytes += h.bytes;
+		const slot = this.#decoding.get(key) ?? { busy: false, next: null };
+		this.#decoding.set(key, slot);
+		slot.next = buffer;
+		if (!slot.busy) this.#decodeNext(frame, slot);
 	}
 
-	#apply(frame, h, bitmap, depth16) {
+	async #decodeNext(frame, slot) {
+		slot.busy = true;
+		while (slot.next) {
+			const buffer = slot.next;
+			slot.next = null;
+			const { header: h, bitmap, depth, decodeMs } = await this.#decode(buffer);
+			if (h.frameId <= frame.frameId) { bitmap.close(); continue; } // overtaken by a newer frame
+			this.#apply(frame, h, bitmap, depth);
+			const w = this.#window;
+			w.frames++;
+			w.rtt += performance.now() - h.requestTime;
+			w.decode += decodeMs;
+			w.render += h.renderMs;
+			w.encode += h.encodeMs;
+		}
+		slot.busy = false;
+	}
+
+	#decode(buffer) {
+		const worker = this.#workers.reduce((a, b) => (b.busy < a.busy ? b : a));
+		worker.busy++;
+		const id = this.#nextJob++;
+		return new Promise((resolve) => {
+			this.#jobs.set(id, resolve);
+			worker.postMessage({ id, buffer }, [buffer]);
+		});
+	}
+
+	#apply(frame, h, bitmap, depthData) {
 		let t = this.#textures.get(frame);
 		if (!t || t.width !== h.width || t.height !== h.height) {
 			if (t) { t.color.dispose(); t.depth.dispose(); }
@@ -106,17 +138,16 @@ export default class RemoteFrameSource {
 			color.flipY = false;                     // rows are already bottom-to-top
 			color.generateMipmaps = false;
 			color.minFilter = color.magFilter = THREE.LinearFilter;
-			const data = new Float32Array(h.width * h.height);
-			const depth = new THREE.DataTexture(data, h.width, h.height, THREE.RedFormat, THREE.FloatType);
+			const depth = new THREE.DataTexture(depthData, h.width, h.height, THREE.RedFormat, THREE.FloatType);
 			depth.minFilter = depth.magFilter = THREE.NearestFilter; // never interpolate depth across edges
-			t = { color, depth, data, width: h.width, height: h.height };
+			t = { color, depth, width: h.width, height: h.height };
 			this.#textures.set(frame, t);
 		}
 		const previous = t.color.image;
 		t.color.image = bitmap;
 		t.color.needsUpdate = true;
 		if (previous instanceof ImageBitmap) previous.close();
-		for (let i = 0; i < t.data.length; i++) t.data[i] = depth16[i] / 65535;
+		t.depth.image.data = depthData; // window depth, decoded by the worker
 		t.depth.needsUpdate = true;
 
 		frame.color = t.color;

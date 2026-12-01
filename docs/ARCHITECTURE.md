@@ -12,6 +12,7 @@ Static web page, no build step. three.js **r169**, vendored in `three/` (importe
 | `src/frames/FaceFrame.js` | Latest RGB-D image for one (eye, axis), plus the face camera it was rendered with. |
 | `src/frames/LocalFrameSource.js` | Renders the remote scene in-process into float render targets (reference path, figures). |
 | `src/frames/RemoteFrameSource.js` | Requests face frames from a RemoteRenderer over WebRTC; fills frames asynchronously with the camera actually used. See [REMOTE.md](REMOTE.md). |
+| `src/frames/frameDecoder.worker.js` | Decodes remote face frames off the main thread (image, depth → window depth). |
 | `src/remote/protocol.js` | Binary protocol (face request / face frame), chunking, deflate. Shared with RemoteRenderer. |
 | `src/remote/peer.js` | WebRTC peer + DataChannel setup through the RemoteRenderer signaling server. |
 | `src/materials/reconstruct.glsl.js` | Shared GLSL: texel → model → local reconstruction, volume test, local depth. |
