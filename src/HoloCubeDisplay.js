@@ -57,6 +57,11 @@ export default class HoloCubeDisplay {
 		for (const axis of AXES) this.#materials[axis].display.uniforms.colorGain.value = value;
 	}
 
+	/** Pipeline stage shown by the face quads (src/render/stages.js `value`). */
+	set stage(value) {
+		for (const axis of AXES) this.#materials[axis].display.uniforms.stage.value = value;
+	}
+
 	/** Restrict the face quads to a render layer (used to show each eye's faces to that eye only in XR). */
 	setFaceLayer(layer) {
 		this.faces.layers.set(layer);

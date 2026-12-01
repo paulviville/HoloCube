@@ -1,0 +1,11 @@
+{
+  "id": "fig-stage-filtered",
+  "title": "Display stage: filtered",
+  "paper": "§4 (raw), §4.1 Eq. (5) (filtered), §4.2 Eq. (6) (embedded)",
+  "size": [1200, 1200],
+  "camera": { "position": [1.4, 1.35, 1.7], "target": [0, 1, 0], "fov": 45 },
+  "stage": "filtered",
+  "frameResolution": 2048,
+  "probe": { "position": [0.12, 1.02, 0.1], "radius": 0.14, "color": "#e8590c" },
+  "show": { "box": true, "grid": true }
+}

@@ -1,0 +1,10 @@
+{
+  "id": "fig-overview",
+  "title": "The Holocube display in the local scene",
+  "paper": "§3, Holocube (overview figure)",
+  "size": [1600, 1000],
+  "camera": { "position": [1.5, 1.5, 2.0], "target": [0, 1, 0], "fov": 50 },
+  "stage": "embedded",
+  "frameResolution": 2048,
+  "show": { "box": true, "grid": true }
+}

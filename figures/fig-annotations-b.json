@@ -1,0 +1,13 @@
+{
+  "id": "fig-annotations-b",
+  "title": "Annotations in remote space, viewport zoomed (scale 0.5): markers follow the content, the one outside the viewport is hidden",
+  "paper": "§5.3",
+  "size": [1200, 1200],
+  "camera": { "position": [1.4, 1.35, 1.7], "target": [0, 1, 0], "fov": 45 },
+  "stage": "embedded",
+  "viewport": { "position": [0.0, 0.0, 0.0], "scale": [0.5, 0.5, 0.5] },
+  "frameResolution": 2048,
+  "annotations": [[-0.033, -0.045, 0.038], [0.12, 0.05, 0.0], [-0.15, 0.2, 0.05], [0.3, -0.3, 0.1]],
+  "markerScale": 2.5,
+  "show": { "box": true, "grid": true }
+}

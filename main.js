@@ -22,6 +22,8 @@ import { createRemoteScene } from "./src/scene/remoteScene.js";
 import { createGui, addFrameSourceGui, params } from "./src/input/gui.js";
 import { createXrInput } from "./src/input/xr.js";
 import { createDesktopInput } from "./src/input/desktop.js";
+import { STAGES, stageById } from "./src/render/stages.js";
+import { setupFigure } from "./src/figures/figureMode.js";
 
 /// Renderer, local scene, local camera
 const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
@@ -83,6 +85,19 @@ const gui = createGui(holoCube, {
 });
 addFrameSourceGui(gui, frameSources.remote);
 
+/// Pipeline stage (GUI, keys 1–4)
+const setStage = (id) => {
+	params.stage = stageById(id).id;
+	for (const eye of EYES) displays[eye].stage = stageById(id).value;
+	gui.controllersRecursive().forEach((c) => c.updateDisplay());
+};
+gui.add(params, "stage", Object.fromEntries(STAGES.map((s) => [s.label, s.id]))).name("pipeline stage").onChange(setStage);
+window.addEventListener("keydown", (e) => {
+	if (e.target instanceof HTMLInputElement) return;
+	const s = STAGES.find((st) => st.key === e.key);
+	if (s) setStage(s.id);
+});
+
 renderer.xr.addEventListener("sessionstart", () => {
 	// Place the XR origin so the user starts where the desktop camera was.
 	const offset = new XRRigidTransform(camera.position.clone().negate());
@@ -131,8 +146,10 @@ function animate() {
 		xr.update();
 		pickCamera = leftEye;
 	} else {
-		if (params.requestFrames) requestFaceFrames("left", camera.position);
-		desktop.getRay(rayOrigin, rayDirection);
+		// frameEye (figures): request the frames from another eye than the camera rendering the scene.
+		if (params.requestFrames) requestFaceFrames("left", params.frameEye ?? camera.position);
+		if (params.rayOverride) { rayOrigin.copy(params.rayOverride.origin); rayDirection.copy(params.rayOverride.direction); }
+		else desktop.getRay(rayOrigin, rayDirection);
 		pickCamera = camera;
 	}
 
@@ -143,13 +160,22 @@ function animate() {
 	lastHit = picker.pick(displays.left, pickCamera, rayOrigin);
 	pointer.visible = lastHit !== undefined;
 	if (lastHit) pointer.position.copy(lastHit);
+	for (const hook of onFrame) hook({ lastHit, rayOrigin, rayDirection });
 
 	renderer.xr.enabled = true;
 	renderer.setRenderTarget(outputTarget);
 	renderer.render(scene, camera);
 }
 
+const onFrame = []; // per-frame hooks (figures), called before the final render
 renderer.setAnimationLoop(animate);
 
 // Exposed for debugging and figure scripts.
-window.holoCubeApp = { renderer, scene, camera, holoCube, frames, displays, picker, annotations, params, remote, frameSources };
+window.holoCubeApp = {
+	renderer, scene, camera, holoCube, frames, displays, picker, annotations, params, remote, frameSources,
+	gui, desktop, pointer, onFrame, setStage,
+	step: animate, // render one frame now (captures do not depend on requestAnimationFrame)
+};
+
+const figureId = new URLSearchParams(location.search).get("figure");
+if (figureId) await setupFigure(window.holoCubeApp, figureId);

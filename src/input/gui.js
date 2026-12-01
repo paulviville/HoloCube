@@ -14,6 +14,9 @@ export const params = {
 	requestFrames: true,   // when off, the last frames are kept (simulates a stalled stream)
 	colorGain: 1.0,
 	content: "lungs",
+	stage: "embedded",     // pipeline stage shown (src/render/stages.js)
+	frameEye: null,        // figures: eye used for frame requests instead of the camera (THREE.Vector3)
+	rayOverride: null,     // figures: fixed picking ray { origin, direction } instead of the mouse
 	// Frame source. URL parameters: ?source=remote&signal=http://host:8090&room=default
 	source: new URLSearchParams(location.search).get("source") ?? "local",
 	signalUrl: new URLSearchParams(location.search).get("signal") ?? `${location.protocol}//${location.hostname}:8090`,

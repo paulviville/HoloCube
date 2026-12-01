@@ -1,0 +1,10 @@
+{
+  "id": "fig-positions",
+  "title": "Reconstructed model-space positions p_m (rgb = p_m + 0.5)",
+  "paper": "§4.1, Eq. (5)",
+  "size": [1200, 1200],
+  "camera": { "position": [1.4, 1.35, 1.7], "target": [0, 1, 0], "fov": 45 },
+  "stage": "positions",
+  "frameResolution": 2048,
+  "show": { "box": true, "grid": false }
+}

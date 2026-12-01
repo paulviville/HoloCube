@@ -24,6 +24,8 @@ Static web page, no build step. three.js **r169**, vendored in `three/` (importe
 | `src/input/gui.js` | lil-gui panel and the shared `params` state. |
 | `src/input/desktop.js` | OrbitControls, mouse picking ray, shift-click annotation. |
 | `src/input/xr.js` | XR controller 0: ray, trigger, thumbstick, squeeze. |
+| `src/render/stages.js` | Display pipeline stages (raw / filtered / embedded / positions) for the GUI, keys 1–4 and figures. |
+| `src/figures/figureMode.js` | `?figure=<id>`: loads `figures/<id>.json`, sets the state, captures PNGs (see `figures/README.md`). |
 
 ## Frame loop (`main.js › animate`)
 

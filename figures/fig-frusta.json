@@ -1,0 +1,11 @@
+{
+  "id": "fig-frusta",
+  "title": "Off-axis face cameras of one eye: rays from the eye to each visible face (faint) and the face-to-opposite-face frustum section (solid)",
+  "paper": "§3.2–3.3, Eq. (1)–(4)",
+  "size": [1600, 1000],
+  "camera": { "position": [5.6, 3.2, -3.6], "target": [0.7, 0.9, -0.1], "fov": 55 },
+  "eye": [2.0, 2.6, 2.6],
+  "stage": "embedded",
+  "frameResolution": 1024,
+  "show": { "box": true, "grid": false, "faces": false, "frusta": true, "eye": true }
+}

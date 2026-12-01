@@ -6,7 +6,7 @@
 
 ## Abstract
 
-Remote rendering of large-scale scientific datasets in immersive environments is constrained by latency, bandwidth, and strict display requirements such as high frame rates and low motion-to-photon delay. These constraints complicate the direct streaming of fully immersive scenes to virtual reality systems and can degrade user experience and interaction fidelity. This paper introduces Holocube, a lightweight holographic viewport metaphor that embeds a remotely rendered scene within a locally computed immersive environment. Holocube represents the remote content as a bounded volumetric display mapped onto a cube geometry, with coordinate transformations linking local and remote spaces. Off-axis projection matrices are computed per visible face from the tracked user position, enabling consistent perspective rendering of the remote scene. Depth-aware filtering and fragment reprojection confine the displayed content to the cubic volume and give coherent occlusion with local geometry. Ray-based picking and spatial annotation are supported through reconstruction of fragment positions in local space. Each streamed frame carries the camera it was rendered with, so late frames remain spatially correct. The approach requires minimal data exchange, limited to two camera matrices per face and colour and depth buffers, and can be integrated into existing immersive analytics pipelines with low overhead. We describe a browser-based implementation (WebGL, WebXR, WebRTC) and report its frame rate and latency across image and video codecs and face resolutions. [CHECK: the claim that Holocube *mitigates the perceptual impact* of latency is argued, not yet measured with users.]
+Remote rendering of large-scale scientific datasets in immersive environments is constrained by latency, bandwidth, and strict display requirements such as high frame rates and low motion-to-photon delay. These constraints complicate the direct streaming of fully immersive scenes to virtual reality systems and can degrade user experience and interaction fidelity. This paper introduces Holocube, a lightweight holographic viewport metaphor that embeds a remotely rendered scene within a locally computed immersive environment. Holocube represents the remote content as a bounded volumetric display mapped onto a cube geometry, with coordinate transformations linking local and remote spaces. Off-axis projection matrices are computed per visible face from the tracked user position, enabling consistent perspective rendering of the remote scene. Depth-aware filtering and fragment reprojection confine the displayed content to the cubic volume and give coherent occlusion with local geometry. Ray-based picking and spatial annotation are supported through reconstruction of fragment positions in local space. Each streamed frame carries the camera it was rendered with, so late frames are still clipped to the volume and composited at the right depth, degrading only to a slightly wrong perspective. The approach requires minimal data exchange, limited to two camera matrices per face and colour and depth buffers, and can be integrated into existing immersive analytics pipelines with low overhead. We describe a browser-based implementation (WebGL, WebXR, WebRTC) and report its frame rate and latency across image and video codecs and face resolutions. [CHECK: the claim that Holocube *mitigates the perceptual impact* of latency is argued, not yet measured with users.]
 
 ## 1 Introduction
 
@@ -27,7 +27,7 @@ By embedding the streamed content within a locally rendered environment that kee
 **Contributions.**
 - The Holocube metaphor: a coordinate framework (one unit cube, two transforms) linking a local immersive scene and a remote scene (§3).
 - A per-face off-axis rendering and depth-based reconstruction scheme that confines the remote content to the box, embeds it with correct occlusion, and supports picking and spatial annotations (§3–§5).
-- A minimal request/response protocol in which each frame carries the camera it was rendered with, making late frames spatially correct by construction (§6).
+- A minimal request/response protocol in which each frame carries the camera it was rendered with, so that late frames keep correct clipping and depth (§4.3, §6).
 - A browser implementation and measurements of frame rate and latency across colour codecs and resolutions (§7).
 
 **Related work.** [TODO: section to write.] Head-coupled perspective on a fixed screen, "fish tank VR" [CITE: Ware et al. 1993]; generalized off-axis perspective projection [CITE: Kooima 2008]; cubic and volumetric perspective-corrected displays [CITE: pCubee, Stavness et al. 2010; cubic displays]; depth-image-based rendering and reprojection of RGB-D frames [CITE: DIBR, Fehn 2004; image warping / timewarp]; remote and split rendering for VR [CITE]; remote visualization tools (ParaView) [CITE: ParaView].
@@ -51,7 +51,9 @@ In practice, the system is defined by a unit cube in model space, covering $[-\t
 
 $T_l$ and $T_l^{-1}$ convert point coordinates between local space and model space, while $T_r$ and $T_r^{-1}$ convert point coordinates between remote space and model space. Consequently, $T_l\,T_r^{-1}$ transforms remote coordinates into local coordinates, and $T_r\,T_l^{-1}$ transforms local coordinates into remote coordinates. These transformations are referred to as Local-to-Model ($T_l^{-1}$), Model-to-Local ($T_l$), Remote-to-Model ($T_r^{-1}$), Model-to-Remote ($T_r$), Remote-to-Local ($T_l T_r^{-1}$), and Local-to-Remote ($T_r T_l^{-1}$).
 
-[FIGURE: the three spaces and the six conversions (slides 5–9).]
+![Figure 1](../../figures/out/fig-overview.png)
+
+*Figure 1. The Holocube display in the local scene, showing the remote lung airway model (`fig-overview`).* [FIGURE TODO: diagram of the three spaces and the six conversions (slides 5–9).]
 
 From an external viewpoint, a user can observe up to three faces of the cube simultaneously. Each visible face acts as a planar display surface onto which a remotely rendered view is projected. To render the image for each face, an off-axis projection matrix is computed from the face's corners and the viewer's eye position. By continuously tracking the viewer relative to the cube, the system determines which faces are visible and updates the corresponding cameras.
 
@@ -89,6 +91,10 @@ The face camera is the pair (view $V_f$, projection $P_f$):
 
 $$P_f = \begin{pmatrix} \frac{2n}{r-l} & 0 & \frac{r+l}{r-l} & 0\\ 0 & \frac{2n}{t-b} & \frac{t+b}{t-b} & 0\\ 0 & 0 & -\frac{f+n}{f-n} & -\frac{2fn}{f-n}\\ 0&0&-1&0\end{pmatrix}, \qquad V_f = \begin{pmatrix} \hat r^\top & 0\\ \hat u^\top & 0\\ \hat n^\top & 0\\ 0 & 1\end{pmatrix} T(-e_r). \tag{4}$$
 
+![Figure 2](../../figures/out/fig-frusta.png)
+
+*Figure 2. Face cameras of one eye (black dot), third-person view: rays from the eye to the three visible faces (faint) and each frustum from its face to the plane of the opposite face (solid). The frusta overreach the box laterally (`fig-frusta`).*
+
 Because the near plane lies on the face, the frustum extents are measured directly on the face (Kooima's scaling by $n/d$ reduces to 1). The frusta of adjacent visible faces meet along the shared edge of the cube and do not overlap. The remote renderer uses both matrices: the projection to rasterize, and the view because shading (lighting, reflections) depends on the camera position in the remote scene.
 
 ## 4 Display, Filtering, and Occlusion
@@ -119,11 +125,25 @@ and $z_l$ is written as the fragment depth. Each remote fragment then occludes a
 
 Filtering and depth correction are essential for interaction. Filtering makes the displayed content a bounded volume that is consistent from every viewpoint; depth correction lets controllers, hands or markers enter the Holocube volume without inconsistent occlusions.
 
-[FIGURE: raw face frames → filtered → depth-embedded, with a local object crossing the volume (slides 15–21).]
+| ![](../../figures/out/fig-stage-raw.png) | ![](../../figures/out/fig-stage-filtered.png) | ![](../../figures/out/fig-stage-embedded.png) |
+|---|---|---|
+| *3a. Raw face frames: the remote background covers the faces and hides the local sphere.* | *3b. Filtered (Eq. 5): content confined to the box, but drawn at the depth of the faces, in front of the sphere.* | *3c. Filtered and depth-embedded (Eq. 6): remote and local surfaces occlude each other correctly.* |
+
+*Figure 3. Display stages with a local sphere crossing the volume (`fig-stage-*`).*
+
+![Figure 4](../../figures/out/fig-positions.png)
+
+*Figure 4. Reconstructed model-space positions $p_m$ of Eq. (5), shown as colour $p_m + \tfrac12$ (x red, y green, z blue) (`fig-positions`).*
 
 ### 4.3 Reprojecting with the Camera of the Frame
 
-Equations (5) and (6) use the camera $(V_f, P_f)$ with which the frame was **rendered**, not the one computed for the current eye position, together with the **current** $T_r$ and $T_l$. When frames arrive late, or stop arriving, each texel is still placed at its correct position in the remote scene, and that position follows the current placement of the display and viewport. Head motion, display motion and viewport changes are thus handled locally at the local frame rate; latency only shows as the remote content being seen from a slightly old viewpoint (disoccluded regions and view-dependent shading lag behind) and as delayed updates of the remote scene itself. This is what allows the Holocube to tolerate the latency and frame-rate variations of the remote stream. In our implementation, each face frame stores its camera, and the protocol returns the camera with the image (§6). [CHECK: perceptual tolerance to be quantified; Figure: same view with frames frozen for N seconds while the user moves.]
+Equations (5) and (6) use the camera $(V_f, P_f)$ with which the frame was **rendered**, not the one computed for the current eye position, together with the **current** $T_r$ and $T_l$. When frames arrive late, the decision to keep or discard each texel and the depth written for it are therefore those of the texel's true position in the remote scene, placed with the current display and viewport. In our implementation each face frame stores its camera, and the protocol returns the camera with the image (§6). Using the current camera instead, as an earlier version of our implementation did, is only correct for up-to-date frames: with latency it discards the wrong texels and writes wrong depths.
+
+The colour, however, is still drawn where the face quad is: a texel appears where the ray from the *old* eye through its remote point crossed the face. Seen from a new viewpoint, a late frame therefore behaves like an image painted on the faces of the box, with a parallax error that grows with the distance between the old and the current eye (Figure 6: with frames rendered for a viewpoint 35° away, branches are stretched across the faces). Head motion thus keeps the box, the local scene and occlusions stable at the local frame rate, and a late frame degrades to a view of the content in a slightly wrong perspective rather than to misplaced or wrongly clipped content. Removing the lateral error requires warping the frame with its depth, for example by splatting the reconstructed points or by a mesh built from the depth buffer [CITE: DIBR, image warping, timewarp] (§10). [CHECK: quantify the parallax error against latency and head speed, and its perceptual effect.]
+
+| ![](../../figures/out/fig-latency-reference.png) | ![](../../figures/out/fig-latency-stale.png) |
+|---|---|
+| *Figure 6a. Frames rendered for the current viewpoint.* | *Figure 6b. Same viewpoint, frames rendered for a viewpoint 35° away (`fig-latency-stale`).* |
 
 ## 5 Interactions: Picking, Pointers, and Annotations
 
@@ -137,6 +157,10 @@ $$\text{candidate} \iff \big\lVert (p_l - o) - ((p_l - o)\cdot\hat d)\,\hat d\bi
 
 This restricts selection to fragments inside a narrow beam along the ray, like the cone of a flashlight (spot light) in rendering. In the current implementation, the picking buffer is read back and the candidate closest to the ray origin is found on the CPU.
 
+![Figure 5](../../figures/out/fig-picking.png)
+
+*Figure 5. Picking with a 1.5 mm beam radius: ray (red line) ending at the hit point on the airway; red box: an annotation (`fig-picking`).*
+
 **Limitations.** Reconstruction and ray evaluation can be performed at a reduced resolution. This introduces resolution-dependent trade-offs: if the buffer resolution is low and the radius small, the ray may pass between texels without a hit; if the radius is too large, grazing hits occur near surfaces. Buffer resolution and radius must be chosen together. In a JavaScript WebXR implementation on a Meta Quest 3, a ray diameter of 3 mm with a $1024\times1024$ picking buffer produced no noticeable degradation in performance or picking precision [CHECK: earlier implementation; re-measure with the current code]. These values are implementation-specific. Picking also operates only on what is visible: occluded geometry is absent from the depth buffer and cannot be picked (for a sphere, only the visible hemisphere).
 
 ### 5.2 Pointer
@@ -146,6 +170,10 @@ A pointer is a line segment along the picking ray, from the origin to the inters
 ### 5.3 Annotations and Markers
 
 In immersive analytics and collaborative scenarios, users annotate locations or place markers within the volume. To stay anchored to the remote data when $T_l$ or $T_r$ change, annotation positions are stored in **remote** coordinates $a_r$. Each frame they are converted to model space, $a_m = T_r^{-1}a_r$, filtered like fragments (hidden when $\lVert a_m\rVert_\infty \ge \tfrac12$, i.e. outside the viewport), and displayed at $a_l = T_l\,a_m$. Annotations therefore follow the content when the display is moved or scaled and when the viewport is panned or zoomed, and disappear when the viewport no longer contains them. Since $a_r$ is independent of each user's display, it can be shared between collaborators.
+
+| ![](../../figures/out/fig-annotations-a.png) | ![](../../figures/out/fig-annotations-b.png) |
+|---|---|
+| *Figure 7a. Four annotations (red boxes) stored in remote space.* | *Figure 7b. Viewport zoomed ×2 ($T_r$ scale 0.5): the annotations follow the content; the one now outside the viewport is hidden.* |
 
 ## 6 Remote Rendering Protocol
 
@@ -176,7 +204,9 @@ Colour is encoded either as one image per frame (JPEG, WebP, PNG) or as one vide
 
 All measurements below were taken on one development machine, with the renderer page and a desktop client in the same browser (no real network, no headset), on a scene containing a lung airway mesh, while the camera orbited the display (two to three visible faces). [CHECK: describe the machine: CPU, GPU, browser version.] Depth was linear 12-bit, delta-coded and deflated; requests were capped at 30 frames per second per face; two frames in flight. Each configuration was run twice for 5 s after 2.5 s of settling, in opposite orders; values are means of the two passes. Data and scripts: `docs/benchmarks/`.
 
-[FIGURE: `docs/benchmarks/2026-12-02-codec-resolution.svg` — face frames received per second and round trip versus face resolution, one line per codec.]
+![Figure 8](../benchmarks/2026-12-02-codec-resolution.svg)
+
+*Figure 8. Face frames received per second and round trip versus face resolution, one line per colour codec.*
 
 | Codec | 256² | 512² | 1024² | 2048² |
 |---|---|---|---|---|
