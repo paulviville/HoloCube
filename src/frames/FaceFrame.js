@@ -18,6 +18,8 @@ export default class FaceFrame {
 	invProjection = new THREE.Matrix4();
 	axis;
 	sign = 1;
+	/** false when the eye is between the two planes of this axis: no face is shown, no frame requested */
+	visible = true;
 	frameId = -1;
 	/** performance.now() when the request was sent / when the frame was received */
 	requestTime = 0;

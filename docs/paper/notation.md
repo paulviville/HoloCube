@@ -46,6 +46,6 @@ Sources: `Holocube (1).pdf` (notes + draft, workspace root) and `HoloCube.pdf` (
 | n, f | Near / far plane of a face camera; n = distance from the eye to the face, f = n + box depth | remote units | `near`, `far` |
 | l, r, b, t | Frustum extents on the near plane | remote units | `offAxisCamera` |
 | ε (radius) | Picking beam radius | local units (m in XR) | `params.rayRadius`, uniform `rayRadius` |
-| Ŝ | Normalized viewport scale, S_r / max(S_r) | — | `HoloCube.#update` |
+| Ŝ | Normalized viewport scale, S_r / max(S_r) (optional) | — | `HoloCube.normalizeScale`, `#update` |
 
 Previous code names (before the cleanup): `view*` → `viewport*`, `scale/position/rotation` → `display*`, `invOAProj/invOAView` → `invFaceProjection/invFaceView`, `invTransform` → `TrInverse`, `transform·scalingFactor` → `Tl`, `epsilon` → `rayRadius`, `DepthMaterial` → `FaceMaterial`, `screens` → `faces`.

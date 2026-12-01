@@ -102,7 +102,9 @@ const rayDirection = new THREE.Vector3();
 
 function requestFaceFrames(eye, eyePosition) {
 	for (const faceCamera of holoCube.faceCameras(eyePosition)) {
-		frameSource.request(frames[eye][faceCamera.axis], faceCamera, frameId);
+		const frame = frames[eye][faceCamera.axis];
+		frame.visible = faceCamera.visible;
+		if (faceCamera.visible) frameSource.request(frame, faceCamera, frameId);
 	}
 }
 

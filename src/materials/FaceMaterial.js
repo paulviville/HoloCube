@@ -4,7 +4,7 @@
  * (write the depth of the reconstructed local position instead of the quad's depth).
  *
  * Paper: §"Display, Filtering, and Occlusion". Slides 17–22 ("Plongement local").
- * Output: remote colour (× colorGain), gl_FragDepth = local window depth of the reconstructed point.
+ * Output: remote colour (× colorGain, converted to the output colour space), gl_FragDepth = local window depth of the reconstructed point.
  * XR: works (uses the per-eye projectionMatrix / viewMatrix injected by three.js).
  */
 import * as THREE from "../../three/three.module.js";
@@ -28,7 +28,10 @@ const fragmentShader = /* glsl */ `
 
 		vec3 local = modelToLocal( model );
 		gl_FragDepth = localWindowDepth( local ); // depth-correct compositing
+		// Face frames hold linear colour; convert to the output colour space (sRGB on screen),
+		// which is what the original "× 2" approximated.
 		gl_FragColor = vec4( texture2D( tColor, uv ).rgb * colorGain, 1.0 );
+		#include <colorspace_fragment>
 	}
 `;
 
@@ -37,8 +40,8 @@ export default class FaceMaterial extends THREE.ShaderMaterial {
 		super({
 			uniforms: {
 				tColor: { value: null },
-				// The original implementation doubles the remote colour (see docs/paper/discrepancies.md).
-				colorGain: { value: 2.0 },
+				colorGain: { value: 1.0 }, // exposure tweak; 1 = unchanged
+
 				...reconstructUniformValues(),
 			},
 			vertexShader: reconstructVertex,

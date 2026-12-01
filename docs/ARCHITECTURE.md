@@ -23,7 +23,7 @@ Static web page, no build step. three.js **r169**, vendored in `three/` (importe
 
 ## Frame loop (`main.js › animate`)
 
-1. `holoCube.faceCameras(eyePosition)` → 3 off-axis cameras (remote space), one per axis.
+1. `holoCube.faceCameras(eyePosition)` → 3 off-axis cameras (remote space), one per axis; an axis whose two faces are both hidden (eye between its planes) is not requested and its quad is hidden.
 2. `frameSource.request(frame, faceCamera, frameId)` for each face (both eyes in XR; left only on desktop). Skipped on desktop when *request frames* is off.
 3. `display.update()` → box/face transforms from Tl, uniforms from each frame's own camera.
 4. `picker.pick(...)` with the desktop or controller ray → pointer position, `lastHit`.

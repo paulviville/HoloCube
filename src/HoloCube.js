@@ -10,9 +10,11 @@
  *   Remote-to-Model = Tr^-1        Model-to-Remote = Tr
  *   Local-to-Remote = Tr · Tl^-1   Remote-to-Local = Tl · Tr^-1
  *
- * Scale normalization: the display inherits the aspect ratio of the viewport.
- * Tl = T(displayPosition) · R(displayRotation) · S(displayScale) · S(viewportScale / max(viewportScale)),
- * so a non-cubic viewport yields a display of the same proportions whose largest side is displayScale.
+ * Scale normalization (optional, `normalizeScale`, on by default): the display inherits the aspect ratio
+ * of the viewport, so the remote content keeps its proportions while the display stays at a size suited
+ * to the viewer, whatever the viewport size.
+ *   on:  Tl = T(displayPosition) · R(displayRotation) · S(displayScale) · S(viewportScale / max(viewportScale))
+ *   off: Tl = T(displayPosition) · R(displayRotation) · S(displayScale)
  *
  * Paper: §"Holocube", §"Finding Visible Faces", §"Computing the Off-Axis Projection Matrix". Slides 5–14.
  */
@@ -93,10 +95,15 @@ export default class HoloCube {
 	#Tr = new THREE.Matrix4();
 	#TrInverse = new THREE.Matrix4();
 	#displayExtent = new THREE.Vector3(1, 1, 1); // effective display scale after normalization
+	#normalizeScale = true;
 
 	constructor() {
 		this.#update();
 	}
+
+	/** Scale normalization: the display takes the viewport's proportions (see header). */
+	set normalizeScale(enabled) { this.#normalizeScale = enabled; this.#update(); }
+	get normalizeScale() { return this.#normalizeScale; }
 
 	/// Display (local placement, Tl)
 	set displayPosition(v) { this.#display.position.copy(v); this.#update(); }
@@ -123,9 +130,11 @@ export default class HoloCube {
 	get TrInverse() { return this.#TrInverse.clone(); }
 
 	#update() {
-		const vs = this.#viewport.scale;
-		const normalizedViewportScale = vs.clone().divideScalar(Math.max(vs.x, vs.y, vs.z));
-		this.#displayExtent.copy(this.#display.scale).multiply(normalizedViewportScale);
+		this.#displayExtent.copy(this.#display.scale);
+		if (this.#normalizeScale) {
+			const vs = this.#viewport.scale;
+			this.#displayExtent.multiply(vs.clone().divideScalar(Math.max(vs.x, vs.y, vs.z)));
+		}
 
 		this.#Tl.compose(this.#display.position, this.#display.rotation, this.#displayExtent);
 		this.#TlInverse.copy(this.#Tl).invert();
@@ -157,8 +166,8 @@ export default class HoloCube {
 
 	/**
 	 * Off-axis face cameras, in remote space, for a local-space eye position.
-	 * One camera per axis. When neither face of an axis is visible (sign 0) the +0.5 face is used,
-	 * as in the original implementation (see docs/paper/discrepancies.md).
+	 * One camera per axis. When neither face of an axis is visible, `visible` is false and the caller
+	 * skips the request and hides the quad (the camera is still computed, for the +0.5 face).
 	 * @returns {{axis: string, sign: number, visible: boolean, view: THREE.Matrix4, projection: THREE.Matrix4, near: number, far: number}[]}
 	 */
 	faceCameras(localEye) {

@@ -9,9 +9,10 @@ import { GUI } from "../../three/libs/lil-gui.module.min.js";
 export const params = {
 	display: { position: new THREE.Vector3(0, 1, 0), scale: new THREE.Vector3(1, 1, 1), rotation: new THREE.Vector4(1, 0, 0, 0) },
 	viewport: { position: new THREE.Vector3(0, 0, 0), scale: new THREE.Vector3(1, 1, 1), rotation: new THREE.Vector4(1, 0, 0, 0) },
-	rayRadius: 0.01,       // picking beam radius, local units (metres in XR)
+	rayRadius: 0.0015,     // picking beam radius, local units (metres in XR); 3 mm diameter as in the Quest 3 tests
+	normalizeScale: true,  // display takes the viewport's proportions (HoloCube.normalizeScale)
 	requestFrames: true,   // when off, the last frames are kept (simulates a stalled stream)
-	colorGain: 2.0,
+	colorGain: 1.0,
 	content: "lungs",
 };
 
@@ -72,7 +73,11 @@ export function createGui(holoCube, callbacks = {}) {
 	addTransform("Display (Tl, local)", params.display, 0);
 	addTransform("Viewport (Tr, remote)", params.viewport, -10);
 
-	gui.add(params, "rayRadius", 0.001, 1, 0.001).name("picking radius");
+	gui.add(params, "normalizeScale").name("normalize scale").onChange((v) => {
+		holoCube.normalizeScale = v;
+		callbacks.onTransformChange?.();
+	});
+	gui.add(params, "rayRadius", 0.0005, 0.1, 0.0005).name("picking radius");
 	gui.add(params, "requestFrames").name("request frames");
 	gui.add(params, "colorGain", 0, 4, 0.01).name("colour gain").onChange((v) => callbacks.onColorGain?.(v));
 	gui.add(params, "content", ["lungs", "knots"]).name("remote content").onChange((v) => callbacks.onContentChange?.(v));

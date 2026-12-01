@@ -88,7 +88,7 @@ export default class HoloCubeDisplay {
 		for (const axis of AXES) {
 			const frame = this.#frames[axis];
 			this.#quads[axis].position[axis] = 0.5 * frame.sign;
-			this.#quads[axis].visible = frame.depth !== null;
+			this.#quads[axis].visible = frame.visible && frame.depth !== null;
 			for (const material of Object.values(this.#materials[axis])) {
 				const u = material.uniforms;
 				if (u.tColor) u.tColor.value = frame.color;
