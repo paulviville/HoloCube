@@ -122,5 +122,6 @@ With video colour, depth is ≈ 85 % of the bytes. Simulated slow client (300 ms
 - `OffscreenCanvas.convertToBlob` stalls for ~1 s on the main thread of a background tab, and timers are throttled to 1 Hz there: encoding runs in workers, the scheduler is driven by incoming requests and completed frames, and the async read-back polls its fence with MessageChannel tasks (three's `readRenderTargetPixelsAsync` uses `setTimeout`).
 - Chrome reports fence completion late, which is why `async` read-back is slower here despite not blocking.
 - Throughput and latency trade off through *frames in flight*: more overlap, but requests wait longer.
+- Codec × resolution benchmark (frame rate, latency, sizes): [benchmarks/README.md](benchmarks/README.md).
 - Not implemented: face resolution chosen by the client from the projected size, a single centre-eye render reprojected for both eyes, unordered / unreliable transport, depth in a video stream.
 - The face camera is set by the client; the renderer applies it as is and does not know Tl or Tr.
