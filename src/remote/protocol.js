@@ -21,7 +21,7 @@
  *  28  u8   colorFormat  COLOR_FORMATS index (image bytes; rows bottom-to-top, sRGB)
  *  29  u8   depthFormat  DEPTH_FORMATS index (see "Depth encoding" below; rows bottom-to-top)
  *  30  u8   depthFlags   DEPTH_DEFLATE | DEPTH_DELTA
- *  31  u8   reserved
+ *  31  u8   colorFlags   COLOR_KEYFRAME (video formats: the chunk is a key frame)
  *  32  u32  colorBytes,  36 u32 depthBytes
  *  40  f64  view[16],  168 f64 projection[16]   the camera actually used (copied from the request)
  * 296  colour bytes, then depth bytes
@@ -34,7 +34,15 @@ export const MSG_REQUEST = 1;
 export const MSG_FRAME = 2;
 export const EYES = ["left", "right"];
 export const AXES = ["x", "y", "z"];
-export const COLOR_FORMATS = ["image/jpeg", "image/webp", "image/png"];
+/**
+ * Colour formats. image/*: one still image per frame. video/*: one WebCodecs EncodedVideoChunk per frame,
+ * from one encoder per (client, eye, axis); chunks of a face arrive in order and must all be decoded
+ * (delta frames depend on the previous ones). H.264 chunks are Annex B (no decoder description needed).
+ */
+export const COLOR_FORMATS = ["image/jpeg", "image/webp", "image/png", "video/h264", "video/vp9", "video/av1"];
+export const VIDEO_CODECS = { "video/h264": "avc1.640033", "video/vp9": "vp09.00.40.08", "video/av1": "av01.0.08M.08" };
+export const COLOR_KEYFRAME = 1;
+export const isVideoFormat = (index) => COLOR_FORMATS[index].startsWith("video/");
 /**
  * Depth encoding. Each texel becomes an integer q in [0, M-1], M = 2^bits - 1 meaning background (far plane).
  *   window16: q = round(window depth × 65535), window depth in [0, 1] (non-linear in distance)
@@ -105,6 +113,7 @@ export function encodeFrame(h, color, depth) {
 	v.setUint8(28, h.colorFormat);
 	v.setUint8(29, h.depthFormat);
 	v.setUint8(30, h.depthFlags);
+	v.setUint8(31, h.colorFlags ?? 0);
 	v.setUint32(32, color.byteLength, true);
 	v.setUint32(36, depth.byteLength, true);
 	writeMatrix(v, 40, h.view);
@@ -123,7 +132,7 @@ export function decodeFrame(buffer) {
 		frameId: v.getUint32(4, true), requestTime: v.getFloat64(8, true),
 		renderMs: v.getFloat32(16, true), encodeMs: v.getFloat32(20, true),
 		width: v.getUint16(24, true), height: v.getUint16(26, true),
-		colorFormat: v.getUint8(28), depthFormat: v.getUint8(29), depthFlags: v.getUint8(30),
+		colorFormat: v.getUint8(28), depthFormat: v.getUint8(29), depthFlags: v.getUint8(30), colorFlags: v.getUint8(31),
 		view: readMatrix(v, 40), projection: readMatrix(v, 168),
 		color: new Uint8Array(buffer, FRAME_HEADER_BYTES, colorBytes),
 		depth: new Uint8Array(buffer, FRAME_HEADER_BYTES + colorBytes, depthBytes),

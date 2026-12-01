@@ -93,8 +93,10 @@ export default class RemoteFrameSource {
 		const h = P.decodeFrame(buffer);
 		const key = `${P.EYES[h.eye]}/${P.AXES[h.axis]}`;
 		const frame = this.#frames.get(key);
-		if (!frame || h.frameId <= frame.frameId) return;
+		if (!frame) return;
 		this.#window.bytes += h.bytes;
+		if (P.isVideoFormat(h.colorFormat)) { this.#decodeVideo(frame, key, buffer); return; }
+		if (h.frameId <= frame.frameId) return;
 		const slot = this.#decoding.get(key) ?? { busy: false, next: null };
 		this.#decoding.set(key, slot);
 		slot.next = buffer;
@@ -106,7 +108,9 @@ export default class RemoteFrameSource {
 		while (slot.next) {
 			const buffer = slot.next;
 			slot.next = null;
-			const { header: h, bitmap, depth, decodeMs } = await this.#decode(buffer);
+			const result = await this.#decode(buffer);
+			if (result.skipped) continue; // undecodable frame
+			const { header: h, bitmap, depth, decodeMs } = result;
 			if (h.frameId <= frame.frameId) { bitmap.close(); continue; } // overtaken by a newer frame
 			this.#apply(frame, h, bitmap, depth);
 			const w = this.#window;
@@ -119,8 +123,24 @@ export default class RemoteFrameSource {
 		slot.busy = false;
 	}
 
-	#decode(buffer) {
-		const worker = this.#workers.reduce((a, b) => (b.busy < a.busy ? b : a));
+	/** Video colour: every chunk of a face stream goes, in order, to the same worker (its decoder). */
+	async #decodeVideo(frame, key, buffer) {
+		const worker = this.#workers[(P.EYES.indexOf(frame.eye) * 3 + P.AXES.indexOf(frame.axis)) % this.#workers.length];
+		const result = await this.#decode(buffer, worker);
+		if (result.skipped) return;
+		const { header: h, bitmap, depth, decodeMs } = result;
+		if (h.frameId <= frame.frameId) { bitmap.close(); return; }
+		this.#apply(frame, h, bitmap, depth);
+		const w = this.#window;
+		w.frames++;
+		w.rtt += performance.now() - h.requestTime;
+		w.decode += decodeMs;
+		w.render += h.renderMs;
+		w.encode += h.encodeMs;
+	}
+
+	#decode(buffer, chosen = null) {
+		const worker = chosen ?? this.#workers.reduce((a, b) => (b.busy < a.busy ? b : a));
 		worker.busy++;
 		const id = this.#nextJob++;
 		return new Promise((resolve) => {
