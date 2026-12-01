@@ -1,0 +1,295 @@
+# Text extracted with pdftotext -layout from "HoloCube.pdf" (slides, 2026-12-01). Do not edit; re-extract when the PDF changes.
+
+HoloCube
+Immersive Analytics
+
+                     Immersive Analytics :
+
+                        - Visualisation Scientifique en RV
+                        - Meilleur appréhension de l'espace
+
+                     Problémes :
+
+                        - Coûteux en calculs
+                        - Données lourdes
+                        - Puissance de calcul limitée
+
+                      Calcul déporté
+Stream Immersif
+
+                 Affichage en RV:
+
+                    - Latence faible constant
+                    - FPS élevés constant
+                    - Haute résolution
+
+                  Sinon mal du simulateur
+
+                  Difficile avec un rendu déporté
+HoloCube Concept
+
+                  Viewport déporté
+
+                     - Plongé dans la scène locale
+                     - Stream affiché sur la surface
+
+                  Avantages :
+
+                     - FPS stable rendu local
+                     - Réduction de la sensibilité latence/fps
+HoloCube - Maths
+
+                  - Cube unitaire [-0.5,0.5]^3
+
+                            - model space
+
+                  - 2 matrices de transformation:
+
+                            - Tl - local space : display dans la scène
+                            - Tr - remote space : zoom/pan/tilt
+
+                       Gère la conversion entre les 3 espaces
+                       Support de calcul d'off axis frustums
+HoloCube - Maths
+
+                  - Cube unitaire [-0.5,0.5]^3
+
+                            - model space
+
+                  - 2 matrices de transformation:
+
+                            - Tl - local space : display dans la scène
+                            - Tr - remote space : zoom/pan/tilt
+
+                       Gère la conversion entre les 3 espaces
+                       Support de calcul d'off axis frustums
+HoloCube - Maths
+
+                  - Cube unitaire [-0.5,0.5]^3
+
+                            - model space
+
+                  - 2 matrices de transformation:
+
+                            - Tl - local space : display dans la scène
+                            - Tr - remote space : zoom/pan/tilt
+
+                       Gère la conversion entre les 3 espaces
+                       Support de calcul d'off axis frustums
+HoloCube - Maths
+
+                  - Cube unitaire [-0.5,0.5]^3
+
+                            - model space
+
+                  - 2 matrices de transformation:
+
+                            - Tl - local space : display dans la scène
+                            - Tr - remote space : zoom/pan/tilt
+
+                       Gère la conversion entre les 3 espaces
+                       Support de calcul d'off axis frustums
+HoloCube - Conversions
+
+                        - Changements d'espaces
+
+                                  - Tl - model to local
+                                  - Tl^-1 - local to model
+                                  - Tr - model to remote
+                                  - Tr^-1 - model to remote
+                                  - ( Tl^-1 * Tr ) - local to remote
+                                  - ( Tr^-1 * Tl ) - remote to local
+Visibilité
+
+            Vue depuis l'extérieur:
+               - Maximum 3 faces
+
+             3 quads support des textures
+               - Dynamiquement placés
+Visibilité
+
+            Vue depuis l'extérieur:
+               - Maximum 3 faces
+
+             3 quads support des textures
+               - Dynamiquement placés
+Visibilité
+
+            Vue depuis l'extérieur:
+               - Maximum 3 faces
+
+             3 quads support des textures
+               - Dynamiquement placés
+OffAxis Frustums
+
+                  - Matrice de projection asymétrique
+                  - Calculé par rapport à l'oeil et un repère
+
+                            - coins du cube
+                            - near et far: faces avant et arrière
+
+                  - Equivalent à regarder à travers une fenêtre
+OffAxis Frustums
+
+                  - Matrice de projection asymétrique
+                  - Calculé par rapport à l'oeil et un repère
+
+                            - coins du cube
+                            - near et far: faces avant et arrière
+
+                  - Equivalent à regarder à travers une fenêtre
+
+                       Une matrice par face visible du cube
+
+                          - Cr : remote camera
+Rendu local
+Plongement local
+Plongement local
+
+                  Utilisation de l'image brute
+                     - Objets extérieurs au cube visibles
+                     - background visible
+                     - clipping des objets locaux avec le cube
+
+                  -> récupération du z buffer pour filtrer
+So many matrices
+
+                  So many matrices
+
+                  Avec le depth buffer
+
+                     - Remote clip space -> remote space
+                     - Remote space -> model space
+                     - Filtrage en model space
+                     - model space -> local space
+                     - local space -> local clip space
+Plongement local
+
+                  Filtrage:
+
+                     - Depth ] 0, 1 [
+
+                               - enlève le background
+Plongement local
+
+                  Filtrage:
+
+                     - Depth ] 0, 1 [
+
+                               - enlève le background
+
+                     - Coordonnées model space : ] -0.5, 0.5[ ^3
+
+                               - enlève les objets hors du cube
+Plongement local
+
+                  Filtrage:
+
+                     - Depth ] 0, 1 [
+
+                               - enlève le background
+
+                     - Coordonnées model space : ] -0.5, 0.5[ ^3
+
+                               - enlève les objets hors du cube
+
+                  Correction du clipping
+Plongement local
+
+                  Filtrage:
+
+                     - Depth ] 0, 1 [
+
+                               - enlève le background
+
+                     - Coordonnées model space : ] -0.5, 0.5[ ^3
+
+                               - enlève les objets hors du cube
+
+                  Correction du clipping:
+
+                     - conversion des fragments en local space
+                     - calcul de la depth en clip space local
+Déplacements
+
+              Filtrage:
+
+                 - Depth ] 0, 1 [
+
+                           - enlève le background
+
+                 - Coordonnées model space : ] -0.5, 0.5[ ^3
+
+                           - enlève les objets hors du cube
+
+              Correction du clipping:
+
+                 - conversion des fragments en local space
+                 - calcul de la depth en clip space local
+Picking
+
+         - Rendu des fragments en local space
+         - Calcul de distance à un rayon dans le
+
+              fragment shader
+         - Tri des fragments pour garder le plus proche
+Picking
+
+            - Rendu des fragments en local space
+            - Calcul de distance à un rayon dans le
+
+                 fragment shader
+            - Tri des fragments pour garder le plus proche
+
+         -> raycasting
+
+         -> placement de marqueurs
+Picking
+
+            - Rendu des fragments en local space
+            - Calcul de distance à un rayon dans le
+
+                 fragment shader
+            - Tri des fragments pour garder le plus proche
+
+         -> raycasting
+
+         -> placement de marqueurs
+
+            - stockés en remote space
+            - s'adaptent aux changements de vues
+résultats
+
+           - Avantages
+
+                     - Latence et fps mitigés par le plongement local
+
+           - Défauts
+
+                     - Pas de visualisation depuis l'intérieur
+                     - 3 texture
+résultats
+
+           - Avantages
+
+                     - Latence et fps mitigés par le plongement local
+
+           - Défauts
+
+                     - Pas de visualisation depuis l'intérieur
+                     - 3 texture
+                     - taille de pixel constante dans la scène
+"perspectives"
+
+                - Utilisation d'une géométrie sphérique
+
+                          - 1 seule texture
+                          - quad a taille adaptative
+                          - visu possible à l'intérieur
+
+                - Construction d'un nuage de point
+
+                          - élimine les problèmes de frame rate
+                          - permet des snapshots
+                          - permettrait du SLAM?
+

@@ -1,0 +1,767 @@
+# Text extracted with pdftotext -layout from "Holocube (1).pdf" (2026-12-01). Do not edit; re-extract when the PDF changes.
+
+Authors:
+Paul Viville - Erwan Duhamel ?
+
+Abstract
+We present a novel approach for immersive remote rendering in collaborative virtual reality
+using a holographic display metaphor, in which a cube (HoloCube) embedded within a
+locally computed scene acts as a dynamic 3D viewport into a remotely rendered
+environment. Based on the position of the user relative to the display cube Off-axis frustums
+are computed and transmitted to a remote renderer, which responds with both a color image
+and depth buffer. The images are streamed onto the cube's faces and seamlessly integrated
+into the local scene using the depth data, enabling raycasting, annotations, and natural
+exploration of the rendered volume.
+By streaming only the content within the embedded display rather than the entire scene, our
+method mitigates latency and framerate constraints typically associated with cloud-based
+virtual reality rendering. This approach is particularly advantageous in scenarios where full
+scene data transfer is infeasible, such as collaborative visualization of complex simulations
+or remote viewing of high quality rendering from low powered stand alone head-mounted
+displays.
+
+Introduction
+Given the wide availability of affordable virtual reality (VR) head-mounted displays (HMDs)
+and the increasing reliability of current network infrastructure (eg: 5G, Wifi 7, and fiber
+optics), enabling higher bandwidth and lower latency, interest in collaborative VR
+applications is on the rise.
+
+This interest is particularly strong in the field of immersive analytics. Physical simulations are
+a common feature of scientific research, and they only increase in scale and complexity over
+time. Rendering of such simulations is generally very costly and can require specialized
+machines or compute clusters to achieve interactive frame rates. Even in the case of
+simulations that could be rendered on a more affordable high end GPU, the amount of data
+in the simulation files, sometimes dozens to hundreds of terabytes, can be unwieldy to
+transfer to multiple collaborators, especially remote collaborators. The ability to render such
+simulations locally and stream the frames to the users could become a necessity.
+
+Streaming to an immersive display such as a VR HMD or a Cave Automatic Virtual
+Environment (CAVE) presents new challenges compared to a simple 2D stream. VR
+displays run at high frame rates, typically 90 to 120 frames per second, and low latency
+between head movement and display update. Lower or unstable framerates and high display
+latency can induce cybersickness in users.
+
+In the context of remote rendering of scientific data, latency is constrained by network
+routing and the speed of light in fiber optics (1ms round trip per 100km of fiber), and the
+framerate could be highly variable due to rendering times or bandwidth constraints making
+the streaming of the full view to the HMDs or CAVEs intrinsically complicated.
+This has led us to explore a solution to mitigate the impact of unreliable stream framerate
+and latency through the embedding of the stream onto a display in a locally computed
+environment.
+
+A solution we offer to those constraints is our hologram metaphor, nicknamed Holocube. A
+dynamic 3D viewport to the remotely rendered space producing a contained immersive view
+in our locally computed environment. 
+The Holocube is a box geometry placed in the local scene. It serves as a support to compute
+the proper camera matrices for the renderer based on the user's position, and as a support
+to display the rendered images as textures. If the depth information of the render is
+available, using it can enable better embedding in the local environment and add more
+complex interactions.
+Streaming onto a display embedded in the local scene mitigates the visual impact of lower
+frames rates and higher latency, while enabling the integration of immersive analytics from
+varied sources into pre-existing experimental pipelines.
+
+Definitions: (/// necessary section ?)
+    - Model Space
+    - World Space
+              - remote space and local space (/// world space in the local and remote scene)
+    - Projection space
+    - off axis frustum
+    - (/// anything else pertinent?)
+
+# Holocube
+Visually, HoloCube is a box "display" in local space displaying the contents of a virtual box
+"viewport" in remote space.
+Mathematically, Holocube is a coordinate conversion tool between the remote space and the
+local space.
+In practice, it is defined by a unit box geometry [-0.5, 0.5]^3 in model space and a pair of 4x4
+matrices: the local transform matrix (Tl), and the remote transform matrix (Tr).
+Applying the local transform matrix to the unit box controls the placement, the orientation,
+and the scale of the display in local world space. Applying the remote transform matrix to the
+unity box controls that of the virtual viewport.
+Tl and Tl^-1 convert point coordinates between local space and model space, Tr and Tr^-1
+convert point coordinates between remote space and model space. Therefor applying (Tl *
+Tr^-1) converts from remote space to local space coordinates, and (Tr * Tl^-1) converts from
+local space to remote space coordinates. The conversion operations (///matrices?) will be
+referred to as Local-to-Model (Tl^-1), Model-to-Local (Tl), Remote-to-Model (Tr^-1),
+Model-to-Remote (Tr), Remote-to-Local (Tl * Tr^-1), and Local-to-Remote (Tr * Tl^-1).
+
+From the outside, a user can observe up to 3 faces of a cube simultaneously. To render the
+textures displayed on those faces of the cube, off axis frustum matrices are computed. Off
+axis frustum matrices are asymmetrical camera/perspective matrices that can be computed
+from the corners of a quad and the position of the eye.
+By tracking the viewer relative to the display, the visible faces can be determined
+Rendering on a quad from an off axis frustum enables the impression of peering through a
+window.
+Setting the near and far distances of those perspective matrices to the front and back side of
+the box bounds the content that is visible to what is between the front and back on each
+axis. (/// the frustum does grab a bit of the sides of the box, but i don't know how to phrase
+that.)
+The combination of the views from each face on the display creates the perception of looking
+into the box.
+(/// details after)
+
+## finding visible faces
+From the outside of a cube, a maximum of 3 faces can be visible at any given time by a
+viewer. 
+Determining visible faces from the point of view of the viewer can be done in model space.
+The eye position of the viewer is converted from local to model. This provides the position of
+the eye relative to the unit box [-0.5, 0.5]^3. On each axis: x, y, and z, we call the front face
+the face at 0.5, and the back face the face at -0.5. The front face is visible if on that axis, the
+eye coordinate is above 0.5, and the back face if the coordinate is below -0.5, otherwise the
+face is not visible.
+
+(/// insert a clean mathematical version of that explanation)
+
+## computing the off axis projection matrix
+off axis projection matrixs are typically used for Cave displays, using the corners of the
+screen and the tracked head of the user relative to the screen to compute them and create a
+warped 3D view.
+In the case of HoloCube, to compute the off axis projection, it is not the corners of the box
+and the head of the user in local space that are used, but the corners of the box and the
+head in remote space.
+
+The eye position is converted from local to remote space, and the unit box is converted from
+model to remote space. This gives us the position of the eye relative to the remote viewport.
+Using the corners of the visible faces and the front and back faces as near and far planes,
+off axis projections matrices are computed.
+
+(/// insert computation of off axis projection matrix from corners of a quad)
+
+## display, filtering and occlusion.
+A frame is sent back by the remote renderer for each projection matrix. The frame is applied
+as a texture to the corresponding face of the display. The combination of all frames provides
+full coverage of the surface of the box, with a coherent image covering the whole volume of
+the box from the point of view of the eye.
+
+
+### filtering
+As frustums are pyramids, even though the projection matrices had their near and far planes
+defined on the cubes, they overflow out of the box. The frames sent by the remote renderer
+include elements outside of the remote viewport.
+To limit the visible geometry exclusively to the contents of the box, a filtering step is required
+in the fragment shader.
+To enable filtering, the depth buffer is requested from the remote renderer alongside the
+frame. Applying the inverted projection matrix to texel and depth coordinates then applying
+the remote-to-model transformation, texels can be unprojected into remote space
+coordinates then converted into model space coordinates.
+If the model space texel coordinates does not fall strictly inside the canonical unit cube [-0.5,
+0.5]^3, they can be discarded in the fragment shader.
+Since our near and far planes are defined by the faces of the box, depths of 0 and 1 in clip
+space correspond to the front and back faces of the cube. The texel will fall on +-0.5 and be
+discarded. Resulting in the background of the frame being automatically stripped at filtering.
+
+When the depth buffer is not available, to still embed the view partly into the scene, the
+background color of the frames can be discarded in the fragment shader.
+
+### occlusion and depth embedding
+With the previously described steps, the remotely rendered frames are displayed on the
+surface of the box, and the fragment shader will default the fragment depth to that of the
+surface of the box. There is a discontinuity between the depth of what is displayed and what
+is rendered. Objects within the box display will be occluded by the texture, even if they
+should in front of what the texture shows.
+
+To further improve the embedding of the remote view into the scene, the depth frame is used
+to correct the fragment depth in the shader.
+
+During the filtering step, the texel coordinates were converted into model-space. To obtain
+the correct depth information, these coordinates are further converted to local-space. Using
+the viewer's projection matrix used to render the local scene, the texel's local-space
+coordinates are projected to local clip space, and it's depth is manually written to the depth
+buffer. 
+This enables coherent depth embedding of the remote view into the local environment.
+Objects in the scene will only be occluded if their depth is beyond the converted/corrected
+depth of the remote frame.
+
+Filtering and occlusion correction is crucial for interaction in VR environments. The filtered
+display has a coherent volume from all angles, and the depth correction enables positioning
+objects such as controllers, annotations, or markers within the bounds of the HoloCube
+without incoherent occlusions.
+
+
+## Picking, Pointers and Annotations
+As well as enabling occlusion correction, use of the remote depth buffer enables additional
+means of interaction with the hologram.
+To achieve occlusion correction, the texel coordinates are converted into local-space before
+projection into clip-space. When rendering the view of the local scene, these local-space
+coordinates can be rendered into a separate frame buffer (/// is this an opengl specific term?
+is there a more generic word?) dubbed picking buffer. (/// better name?)
+To enable picking, a ray, cast from a VR controller for instance, is used to render in the
+picking buffer.
+For each texel, the distance between local-space coordinates and the ray is computed.
+Any texel coordinates within a user defined radius is hit, otherwise it is discarded, therefore
+keeping only points inside a beam.
+The closest point to the origin of the ray is considered the intersection point. Finding the
+closest point is done by extracting the picking buffer and sorting the points on the CPU side.
+
+### Limitations of picking
+For performance purposes depending on the hardware used, rendering of the coordinates
+and picking can be done to a lower resolution picking buffer. Two issues might arise that
+could require custom settings for each type of hardware. If the resolution of the buffer is low
+and the radius of the ray is low, the ray could pass in between the texels without triggering a
+hit. If the radius of the ray is too large, grazing hits can occur when the ray passes near a
+surface.
+For reference, testing a javascript WebXR implementation on a Meta Quest 3, a ray of 3mm
+diameter and a 1024 x 1024 pixels picking buffer led to no noticeable drop in performance or
+precision of picking.
+
+As the picking is done by relying on the remote depth buffer, anything that is occluded in the
+view does not exist in the picking buffer and cannot be hit by the ray. For instance, when
+viewing a sphere, the ray could only hit the front half of the sphere, and not the back half, as
+it is hidden from view.
+
+
+### Pointer
+A pointer can be displayed by drawing a line from the origin to the end point of the ray.
+
+### Spatialized Annotations and markers
+A user, especially in an immersive analytics or collaborative context, might want to annotate
+a specific point on the remote view, or place some forms of markers.
+The positions of those spatialized annotations require updates to preserve spatial
+coherence; the local transform matrix or the remote transform matrix are modified. To
+simplify those updates, annotation positions are stored in remote-space coordinates. When
+either transform matrix is modified, the positions are converted to model-space for filtering,
+and if not discarded further converted to local-space for display.
+This way, annotations will reposition themselves to the proper local-space coordinates, and
+can be discarded if they lie outside the hologram volume
+
+HoloCube Limitations
+In the current implementation, the holocube can only be viewed from the outside by the user.
+From the outside, up to 3 faces can be seen at once. From the inside it's up to 6. 
+A setup could be conceived to view the content of the volume from the inside, by attaching a
+textured quad to the user's eyes, using a normal projection matrix and filtering the result to
+the unit box in model-space. But we found no satisfactory solution to handle the transition
+between inside and outside view of the cube.
+Texels of the remote rendered frame are sized in local-space based on the size of faces of
+the holocube. Scaling up the holocube too much, or viewing from a short distance will result
+in a boxy image.
+
+Without a depth buffer, as might be the case for viewing of volumetric data, or results of ray
+tracing, no filtering of the volume or occlusion correction is possible. Spatially coherent
+display of the remote environment is possible, but not fully restricted to the volume of the
+cube and without occlusion correction therefore with reduced interactions.
+
+Advantages
+The implementation of Holocube is very lightweight. The data required is only two 4x4
+matrices and a box geometry. Display with filtering and occlusion is done in a 40 lines
+shader (with a backup simple texture display shader if depth is not available). Picking is
+done with a 60 lines shader.
+
+Input and output is limited to trading a 4x4 camera matrix with the remote renderer for a
+color buffer and a depth buffer.
+
+As Holocube can be embedded discreetly in a local scene, it does not interfere with the
+environment and existing tools. It can therefore be inserted plug and play into existing
+immersive analytics pipelines or collaborative environments.
+
+##Use Cases
+HoloCube enables immersive display of high performance rendering into devices that may
+not have the computation power to render it by themselves. Such as visualization of
+scientific simulations displayed in self contained HMDs. It also enables integration of
+applications that were not intended to be immersive.
+Some applications such as Paraview enable the user to input camera matrices and extract
+the image and depth buffer through scripts. Unity projects can provide hooks to do such
+things. And in cases that do not enable direct access by the user, a bridge can be built using
+solutions such as GLIntercept to capture GPU calls, insert matrices, and extract buffers.
+
+For collaborative work, the holocube serves as a common reference within a shared
+environment. All users look at and interact with the same display, observing the same
+bounded space from different angles.
+
+
+Future Works
+
+Future Works
+    - Different display geometry to enable entering the display
+    - Work on reducing data required or improving the resolution with an adaptive display
+         based on head position
+    - current version using depth buffer to embed in the scene is a limited form of real time
+         3D reconstruction. Using that data to rebuild a more permanent 3D reconstruction
+         could reduce sensitivity to framerate and latency
+    - User studies and HCI integration
+    -
+
+Use Cases
+    - Collaborative use
+              - each user has the same virtual environment
+              - each user has it's own displayed images on the holocube
+              - synchronized avatar positions & annotations
+    - High performance rendering
+              - Raytracing
+TT
+holocube implémentation:
+
+    - 2 matrices & a unit box
+    - Display shader
+    - Depth corrected display shader
+    - Picking shader
+
+         
+
+problems attempted to tackle:
+    - remote immersive rendering
+    - remote collaboration
+    - genericity/Inclusion in existing pipelines
+
+HoloCube
+display
+
+    - cube/box display embedded in the locally rendered scene
+    - viewport to remote scene, bounding volume for viewing
+    - 3 visible faces to the user
+
+              - screens to stream remote render
+              - moved according to user position
+              -
+    - 1 transform matrix for local world
+              - placement, orientation, and size of the hologram
+    - 1 transform matrix for remote world
+              - size, placement, orientation of viewport
+    - serves as a reference point for coordinate conversions between remote and local
+         world
+    - matrices used to convert coordinates from one space to another.
+
+computing matrices
+    - Off axis frustrum
+    - computed from head position and face vertices in remote world coordinates
+    - near and far plane are the front and back end of the cube
+
+normalization of scale (/// this can be optional, i just happened to have implemented it)
+    - keep the display of relatively constant size
+    - scale of display / (max(x, y, z))
+
+Depth Embedding
+    - model <-> world <-> view <-> clip space
+    - depth buffer converted to remote world coordinates then local world coordinates then
+         back to local depth
+    - SSRT Picking
+              - render from the camera view in texture
+              - render worldXYZ of pixels within epsilon of the ray
+              - filter texture to keep closest XYZ to ray origin
+              - If it's not in the fov of the camera it does not exist
+
+Limitations
+    - No inside of the cube
+    - Fixed texel size based on resolution and screen size
+    - No filtering for volumetric renders and renders with no depth buffer, display correct
+
+         but not limited to BB & reduced interactions.
+
+Advantages
+    - lightweight: a few hundred lines of code total
+    - generic matrix  RGBD
+    - plug and play into existing pipelines
+
+Future Works
+    - Different display geometry to enable entering the display
+    - Work on reducing data required or improving the resolution with an adaptive display
+         based on head position
+    - current version using depth buffer to embed in the scene is a limited form of real time
+         3D reconstruction. Using that data to rebuild a more permanent 3D reconstruction
+         could reduce sensitivity to framerate and latency
+    - User studies and HCI integration
+
+
+Supplement : spatialized annotations
+
+    - holocube enables coordinate conversions between remote and local world
+         coordinates
+
+    - it is possible to place points in the display space, that can be adapted to local
+         worldmatrix, or remote worldmatrix
+
+Use Cases
+    - Collaborative use
+              - each user has the same virtual environment
+              - each user has it's own displayed images on the holocube
+              - synchronized avatar positions & annotations
+    - High performance rendering
+              - Raytracing
+
+# Interaction
+## Display & view
+
+    - resize, move, hold
+    - zoom, pan, translate/track
+## Picking
+    - coordinates conversion enables coordinate picking
+    - inspired by directional lights / flashlights in graphics:
+
+              - render to low(er) resolution texture
+              - fragments -> local space coordinates
+              - ray (mouse or pointer) + radius -> discard distant fragments
+              - read texture & find closest fragment -> hit
+    -
+              -
+Abstract
+
+Remote rendering of large-scale scientific datasets in immersive environments is
+constrained by latency, bandwidth, and strict display requirements such as high frame rates
+and low motion-to-photon delay. These constraints complicate the direct streaming of fully
+immersive scenes to virtual reality systems and can degrade user experience and interaction
+fidelity. This paper introduces Holocube, a lightweight holographic viewport metaphor that
+embeds a remotely rendered scene within a locally computed immersive environment.
+Holocube represents the remote content as a bounded volumetric display mapped onto a
+cube geometry, with coordinate transformations linking local and remote spaces. Off-axis
+projection matrices are computed per visible face based on the tracked user position,
+enabling consistent perspective rendering of the remote scene. Depth-aware filtering and
+fragment reprojection allow confinement of the displayed content to the cubic volume and
+enable coherent occlusion with local geometry. Additional interaction techniques, including
+ray-based picking and annotation, are supported through reconstruction of fragment
+positions in local space. The approach requires minimal data exchange, limited to camera
+parameters and image buffers, and can be integrated into existing immersive analytics
+pipelines with low overhead. Results indicate that Holocube mitigates the perceptual impact
+of latency and variable frame rates while preserving spatial coherence and interaction
+capabilities for remote visualization.
+
+Introduction
+
+The widespread availability of affordable virtual reality (VR) head-mounted displays (HMDs),
+together with increasingly reliable high-bandwidth, low-latency network infrastructures (e.g.,
+5G, Wi-Fi 7, and fiber-optic networks), has contributed to growing interest in collaborative VR
+applications. This trend is particularly evident in immersive analytics, where interactive
+exploration of complex data in three-dimensional environments is central to scientific inquiry.
+
+Large-scale physical simulations play a critical role in many scientific domains, including
+climate science, astrophysics, and computational fluid dynamics. The scale and complexity
+of these simulations continue to increase, leading to substantial computational demands.
+Rendering such simulations at interactive frame rates is computationally expensive and often
+requires specialized hardware or compute clusters. Even when rendering is feasible on a
+high-end GPU, the associated datasets, frequently ranging from tens to hundreds of
+terabytes, are difficult to distribute among multiple collaborators, particularly when
+geographically dispersed. As a result, remote rendering combined with frame streaming to
+end users becomes an attractive solution, and in some cases a necessary one.
+
+Streaming to immersive displays such as VR HMDs or Cave Automatic Virtual Environments
+(CAVEs) introduces additional constraints compared to conventional two-dimensional
+displays. Immersive systems typically operate at high frame rates (90-120 Hz) and require
+low motion-to-photon latency to maintain user comfort. Low or unstable frame rates and
+elevated latency are known to increase the risk of cybersickness and degrade task
+performance.
+In remote rendering scenarios, latency is bounded not only by rendering time and encoding
+overhead but also by network routing and physical transmission limits. Propagation delay in
+fiber-optic networks imposes a lower bound on round-trip latency, which increases with
+geographic distance. Additionally, variable rendering workloads and bandwidth fluctuations
+can lead to inconsistent frame delivery. These factors make direct streaming of a fully
+immersive scene to HMDs or CAVEs technically challenging and perceptually fragile.
+
+To address these constraints, we propose a holographic viewport metaphor, termed
+Holocube. Holocube is a dynamic three-dimensional viewport into a remotely rendered
+scene, embedded within a locally computed immersive environment. Rather than streaming
+an entire immersive scene directly to the display, the remote content is mapped onto a
+bounded geometric volume, a box placed within the local scene.
+
+The HoloCube geometry serves two primary functions. First, it provides a spatial reference
+for computing the appropriate remote camera parameters based on the user's tracked
+position and orientation. Second, it acts as a surface onto which the remotely rendered
+images are mapped as textures. When per-pixel depth information from the remote renderer
+is available, it can be used to improve spatial integration, enabling correct occlusion
+relationships and more advanced interaction techniques between local and remote content.
+
+By embedding the streamed content within a locally rendered environment that maintains
+stable frame rates and low latency, the Holocube approach mitigates the perceptual impact
+of variable remote frame rates and network-induced delays. At the same time, it enables
+integration of remote, large-scale scientific visualizations into existing immersive analytics
+pipelines without requiring full-scene streaming to the end device.
+
+This work introduces the HoloCube metaphor and its system architecture, and analyzes its
+suitability for latency-sensitive immersive analytics scenarios involving large-scale remote
+scientific simulations.
+
+Definitions
+    - Model Space :
+         coordinate system in which a geometric object is originally defined. Vertices are
+         expressed relative to the object's local origin.
+    - World Space:
+         Global coordinate system of the scene. Objects are positioned and oriented in this
+         frame of reference after applying their transforms.
+    - View Space:
+         Coordinate system obtained after applying the view matrix to world-space
+         coordinates. Defines geometry relative to the viewer's position and orientation. The
+         camera (eye) is located at the origin.
+    - Projection Space:
+         Coordinate system obtained after applying the projection matrix to view-space
+         coordinates.
+    - Off-Axis Projection matrix:
+         Perspective projection matrix with an asymmetric viewing frustum. Commonly used in
+         head-tracked or multi-surface displays.
+    - Clipping Volume
+         Spatial region that determines what geometry is considered for rendering. Geometry
+         outside this volume is discarded, or clipped out.
+
+Holocube
+
+Visually, the Holocube is a box-shaped display embedded in the local environment that
+presents the contents of a corresponding virtual box-shaped viewport defined in a remote
+coordinate space. Conceptually, it functions as a spatially bounded window into a remote
+scene. Mathematically, Holocube can be described as a coordinate transformation
+framework linking remote and local spaces through a shared model space.
+
+In practice, the system is defined by a unit cube geometry in model space, covering the
+domain [-0.5, 0.5]^3, and two 4x4 homogeneous transformation matrices: a local transform
+matrix Tl and a remote transform matrix Tr. Applying Tl to the unit cube determines the
+position, orientation, and scale of the physical display volume in local world space. Applying
+Tr to the same unit cube defines the position, orientation, and scale of the virtual viewport in
+remote space.
+
+The matrices Tl and Tl¹ convert point coordinates between local space and model space,
+while Tr and Tr¹ convert point coordinates between remote space and model space.
+Consequently, the composition Tl · Tr¹ transforms coordinates from remote space into local
+space, and Tr · Tl¹ transforms coordinates from local space into remote space. These
+transformations are referred to as Local-to-Model (Tl¹), Model-to-Local (Tl),
+Remote-to-Model (Tr¹), Model-to-Remote (Tr), Remote-to-Local (Tl · Tr¹), and
+Local-to-Remote (Tr · Tl¹).
+
+From an external viewpoint, a user can observe up to three faces of the cube
+simultaneously. Each visible face acts as a planar display surface onto which a remotely
+rendered view is projected. To render the texture for each face, an off-axis projection matrix
+is computed. Off-axis projection matrices are asymmetric perspective matrices derived from
+the spatial configuration of a quadrilateral (the cube face) and the viewer's eye position. By
+continuously tracking the viewer relative to the cube, the system determines which faces are
+visible and updates the corresponding projection matrices accordingly.
+
+Rendering each face using its associated off-axis frustum produces the perceptual effect of
+viewing the remote scene through a window. The near and far clipping planes of each
+projection are set to coincide with the front and back planes of the cube along the
+corresponding viewing axis. This constrains the rendered content to the spatial extent of the
+virtual viewport. In practice, the frustum may include marginal regions beyond the exact
+lateral boundaries of the cube due to the geometric properties of perspective projection;
+however, with filtering only fragments mapped to the display are ultimately visible, ensuring
+that the perceived content remains confined within the display volume.
+
+The combination of the dynamically updated views across the visible faces generates the
+perceptual impression of looking into a volumetric region rather than at a flat surface.
+Finding Visible Faces
+From an external viewpoint, at most three faces of a convex cube can be visible
+simultaneously. Visibility determination is performed in model space to simplify computation.
+The viewer's eye position is transformed from local space to model space using the
+Local-to-Model transformation (Tl¹). This yields the eye coordinates relative to the canonical
+unit cube defined over [-0.5, 0.5]³.
+For each principal axis (x, y, z), the face located at +0.5 is defined as the front face, and the
+face at -0.5 as the back face. A face is considered visible if the eye lies outside the cube
+along the corresponding axis and on the outward side of that face. Specifically:
+
+     The face at +0.5 along a given axis is visible if the eye coordinate on that axis is
+         greater than +0.5.
+
+     The face at -0.5 is visible if the eye coordinate is less than -0.5.
+     If the eye coordinate lies within the interval [-0.5, 0.5], neither face on that axis is
+
+         visible.
+
+This axis-aligned test exploits the cube's canonical definition in model space and avoids
+per-face normal tests in world space.
+
+Computing the Off-Axis Projection Matrix
+Off-axis projection matrices are commonly used in CAVE and other head-tracked display
+systems. They are computed from the spatial relationship between a tracked eye position
+and the corners of a planar display surface, producing an asymmetric perspective frustum
+aligned with that surface.
+For Holocube, the off-axis projection is computed in remote space rather than local space.
+The viewer's eye position is transformed from local space to remote space using the
+Local-to-Remote transformation (Tr · Tl¹). Simultaneously, the unit cube is transformed from
+model space to remote space using the Model-to-Remote transformation (Tr). This defines
+the remote viewport geometry and the eye position within a common coordinate system.
+For each visible face, the four transformed corner vertices define the projection plane. Using
+these corners and the remote eye position, an asymmetric frustum is constructed. The near
+and far clipping planes are aligned with the front and back planes of the remote viewport
+volume along the corresponding viewing direction. The frustums are tangential on shared
+edges of the cube and do not overlap.
+The resulting off-axis projection matrices are then used by the remote renderer to generate
+per-face images consistent with the viewer's tracked position, ensuring geometric coherence
+between the remote scene and the locally embedded Holocube display.
+
+Display, Filtering, and Occlusion
+
+For each computed off-axis projection matrix, the remote renderer produces a corresponding
+frame. Each frame is transmitted to the local system and applied as a texture to its
+associated cube face. The combination of the textured faces provides continuous coverage
+of the cube surface and produces a geometrically coherent view of the contents of remote
+volume from the tracked eye position.
+
+Filtering
+
+Because perspective frustums are pyramidal, the off-axis frustums defined by the cube faces
+extend beyond the exact bounds of the cubic viewport. Although the near and far planes
+coincide with the front and back faces of the cube, the lateral boundaries of the frustum are
+not perfectly aligned with the cube faces. As a result, the remotely rendered frames may
+contain geometry that lies outside the intended viewport volume, and the rendered volume
+will vary in shape as viewers move around the display.
+
+To restrict visible content strictly to the canonical cube, a filtering step is performed in the
+fragment shader. For this purpose, the depth buffer is requested from the remote renderer
+together with the color frame.
+
+For each texel, its clip-space depth and texture coordinates are used to reconstruct its
+position in remote space by applying the inverse projection matrix. The resulting position is
+then transformed from remote space to model space using the Remote-to-Model
+transformation (Tr¹). This unprojection process yields the texel's three-dimensional
+coordinates relative to the canonical unit cube [-0.5, 0.5]³.
+
+If the reconstructed model-space coordinates lie outside the domain ]-0.5, 0.5[³, the fragment
+is discarded. This ensures that only geometry strictly contained within the cubic viewport
+contributes to the final image.
+
+Because the near and far planes of the projection coincide with the front and back faces of
+the cube, normalized depth values corresponding to these planes map to ±0.5 in model
+space on the respective axis of the faces. Consequently, background color fragments fall out
+of the ]-0.5, 0.5[³ and are rejected during filtering, effectively removing extraneous regions
+introduced by frustum overreach and better embedding the display in the local environment.
+
+When a depth buffer is not available, precise geometric filtering cannot be performed. In this
+case, a fallback strategy consists of discarding fragments that match a predefined
+background color in the fragment shader. While this approach does not provide correct
+geometric clipping, it allows partial visual integration of the remote view within the local
+scene.
+
+Occlusion and Depth Embedding
+
+After texture mapping and filtering, the remotely rendered frames are displayed on the box
+surfaces. By default, the fragment depth written to the local depth buffer corresponds to the
+geometric depth of the box surface itself. This creates a depth discontinuity: the remote
+content appears visually inside the cube, but its depth is represented as lying on the surface.
+As a result, local objects that should appear in front of the remote content may be incorrectly
+occluded by the textured faces.
+To improve spatial integration, the remote depth buffer is used to correct fragment depth
+values during shading.
+
+During filtering, texel coordinates are reconstructed in model space. For depth embedding,
+these coordinates are further transformed from model space to local world space using the
+Model-to-Local transformation (Tl). The resulting local-space position represents the true
+spatial location of the corresponding remote fragment within the Holocube volume.
+
+This position is then projected using the same view and projection matrices employed to
+render the local scene. The resulting clip-space depth is written explicitly to the depth buffer
+in the fragment shader. In this way, the depth of each fragment reflects its reconstructed
+three-dimensional position rather than the depth of the cube surface.
+
+This procedure enables coherent depth embedding of the remote content within the local
+environment. Local objects are occluded by the remote view only when their depth exceeds
+the reconstructed depth of the corresponding remote fragment. Conversely, objects
+positioned in front of the reconstructed depth remain visible, producing correct occlusion
+relationships.
+
+Filtering and depth correction are essential for interaction in immersive environments. The
+filtering step ensures that the displayed content forms a geometrically consistent bounded
+volume from all viewpoints. Depth correction allows tracked objects such as controllers,
+hands, or markers to enter the Holocube volume without producing inconsistent occlusions,
+thereby supporting spatially coherent interaction with the embedded remote scene.
+
+Interactions: Picking, Pointers, and Annotations
+
+Beyond occlusion correction, access to the remote depth buffer enables interaction
+techniques such as picking, ray-based pointing, and spatial annotation within the Holocube
+volume.
+
+As part of the depth embedding process, texel positions are reconstructed in local world
+space prior to projection into clip space. These reconstructed local-space coordinates can be
+written to an auxiliary render target, the picking buffer, during rendering of the local scene.
+
+To pick, a ray, originating from a tracked VR controller for instance, is defined in local space.
+During rendering to the picking buffer, the distance of each local-space texel position to the
+ray is evaluated. If this distance falls within a user-defined radius, the texel is considered a
+candidate hit; otherwise, it is discarded. This effectively restricts selection to fragments
+contained within a narrow interaction beam aligned with the ray.
+Among the candidate hits, the intersection point is defined as the fragment with the smallest
+distance from the ray origin. In the current implementation, candidate positions are read
+back from the picking buffer and processed on the CPU, where they are sorted according to
+their distance from the ray origin to determine the closest intersection.
+
+This approach enables spatially consistent pointing within the Holocube volume, allowing
+users to interact with remotely rendered content as if it were geometrically present within the
+local scene.
+
+Limitations
+For performance reasons, reconstruction of local-space coordinates and evaluation of ray
+intersections can be performed at a reduced resolution using a lower-resolution picking
+buffer. This introduces resolution-dependent trade-offs that may require hardware-specific
+tuning.
+
+If the buffer resolution is low and the ray radius is small, the ray may pass between adjacent
+texels without registering a hit, resulting in missed intersections. Conversely, if the ray radius
+is too large, grazing intersections may occur when the ray passes near a surface, leading to
+imprecise or unintended selections. Appropriate combinations of buffer resolution and ray
+radius must therefore be selected to balance precision and performance.
+
+In a JavaScript WebXR implementation tested on a Meta Quest 3, a ray diameter of 3 mm
+combined with a 1024x1024 picking buffer produced no noticeable degradation in
+performance or picking precision. These values are implementation-specific and should not
+be interpreted as general performance bounds.
+
+An additional limitation arises from the reliance on the remote depth buffer. Because picking
+operates on reconstructed visible fragments, only geometry present in the current view
+contributes to the interaction buffer. Occluded regions are absent and therefore cannot be
+selected. For example, when viewing a sphere, only the visible hemisphere can be
+intersected by the ray. The rear hemisphere, being occluded in the rendered view, is not
+represented in the interaction buffer and cannot be picked.
+
+Pointer
+A pointer can be visualized by rendering a line segment aligned with the picking ray,
+extending from the ray origin to its computed intersection point. When an intersection is
+detected, the endpoint of the line is clamped to the selected position within the Holocube
+volume; otherwise, it may extend to a predefined maximum distance.
+
+Annotations and Markers
+
+In immersive analytics and collaborative scenarios, users may wish to annotate specific
+spatial locations or place persistent markers within the Holocube volume.
+
+To preserve spatial coherence under modification of either the local transform matrix (Tl) or
+the remote transform matrix (Tr), annotation positions are stored in remote world-space
+coordinates. This ensures that annotations remain anchored to the remote dataset rather
+than to the local environment.
+
+When either transform matrix is modified, annotation positions are first converted from
+remote-space to model-space. This allows filtering of the annotation similarly to the
+fragments during rendering. Annotations discarded by the filter can be temporarily hidden.
+
+For display, valid annotations are further transformed from model-space to local-space. This
+guarantees that their rendered positions remain consistent with the current placement and
+scaling of the Holocube in the local environment.
+
+By storing annotations in remote space and applying the same transformation chain as the
+rendered content, spatial consistency is maintained even when the hologram is repositioned,
+reoriented, or rescaled.
+
+Holocube Limitations
+
+In the current implementation, the Holocube is designed to be viewed exclusively from the
+outside. From an external viewpoint, at most three faces of the cube are visible
+simultaneously, whereas from an internal viewpoint up to six faces would be visible.
+Although an internal viewing configuration could be conceived by attaching a textured quad
+to the user's viewpoint, using a conventional projection matrix, and filtering fragments
+against the unit cube in model-space, we could not identify a satisfactory solution for
+handling seamless transitions between external and internal viewpoints.
+
+Image resolution is also constrained by the size of the cube faces in local space. Because
+remote texels are mapped directly onto the cube surfaces, their apparent size in the local
+environment scales with the Holocube geometry. Excessive upscaling of the cube or
+observation from very short distances results in visible pixelation and reduced image fidelity.
+This limitation is inherent to the fixed resolution of the remotely rendered frames.
+
+When a remote depth buffer is unavailable, such as in certain volumetric rendering pipelines
+or ray-traced outputs that do not expose per-fragment depth, geometric filtering and
+depth-based occlusion correction cannot be performed. In this case, the remote view can still
+be spatially embedded within the local scene, but the content cannot be strictly confined to
+the cubic volume, and coherent occlusion with local geometry is not achievable. As a result,
+interaction capabilities are reduced and spatial consistency is partially degraded.
+
+Advantages
+
+The Holocube implementation is computationally lightweight, requires minimal state in
+memory, and compact in code. At its core, the system relies on two 4x4 transformation
+matrices (Tl and Tr) and a unit cube geometry. Display, filtering, and depth-based occlusion
+correction are implemented in a fragment shader of approximately 40 lines, with a simplified
+fallback texture display shader used when no depth buffer is available. The picking
+mechanism is implemented in a separate shader of approximately 60 lines.
+
+The communication interface between local and remote systems is similarly minimal. The
+local system transmits a 4x4 projection matrix, and receives in return a color buffer and,
+when available, a depth buffer. No scene graph synchronization, geometry transfer, or
+high-level semantic exchange is required.
+
+Because the Holocube is embedded as a bounded object within the local environment, it
+does not replace or override the existing immersive scene. It can coexist with local tools,
+interfaces, and interaction techniques. This architectural separation enables integration into
+existing immersive analytics or collaborative frameworks with limited modification, supporting
+plug-and-play deployment within established pipelines.
+
