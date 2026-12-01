@@ -7,7 +7,7 @@
  * Protocol: ../remote/protocol.js. Signaling: ../remote/peer.js + RemoteRenderer/server.mjs.
  */
 import * as THREE from "../../three/three.module.js";
-import { connectPeer } from "../remote/peer.js";
+import { connectClient } from "../remote/peer.js";
 import * as P from "../remote/protocol.js";
 
 const MAX_REQUEST_BUFFER = 64 * 1024; // skip requests while the outgoing buffer is this full
@@ -33,10 +33,9 @@ export default class RemoteFrameSource {
 
 	connect({ signalUrl, room = "default", iceServers = [] }) {
 		this.disconnect();
-		this.#peer = connectPeer({
+		this.#peer = connectClient({
 			signalUrl,
 			room,
-			role: "client",
 			iceServers,
 			onState: (s) => (this.stats.state = s),
 			onChannel: (channel) => {

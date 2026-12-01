@@ -12,6 +12,7 @@ HoloCube (client)                                RemoteRenderer (browser page)
 
 - Transport: one WebRTC **DataChannel** (`"frames"`, ordered, reliable), binary messages split into 64 KiB chunks.
 - Signaling: `RemoteRenderer/server.mjs` (Server-Sent Events + POST, no dependencies). Only used to exchange the SDP offer/answer.
+- One renderer per room serves any number of clients (e.g. a desktop page and a headset), one DataChannel each. Clients reconnect automatically when the renderer page is reloaded; a second renderer page replaces the first.
 - Unit of request: **one face** (eye, axis, sign). The client sends a request per visible face per rendered frame; the renderer keeps only the latest request per face.
 - Each frame carries the camera it was rendered with; the client reprojects with that camera, so late frames stay spatially correct.
 
