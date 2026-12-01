@@ -26,12 +26,17 @@
  *  40  f64  view[16],  168 f64 projection[16]   the camera actually used (copied from the request)
  * 296  colour bytes, then depth bytes
  *
+ * KEY-FRAME REQUEST (client -> renderer), 4 bytes: u8 type = 3, u8 eye, u8 axis, u8 reserved.
+ *   Sent when a video face stream cannot be decoded (no key frame yet, decoder error, frames dropped):
+ *   the renderer makes the next frame of that stream a key frame.
+ *
  * TRANSPORT: every DataChannel message is a chunk: u32 messageId, u16 index, u16 count, payload.
  * Messages larger than CHUNK_PAYLOAD are split; the channel is ordered and reliable.
  */
 
 export const MSG_REQUEST = 1;
 export const MSG_FRAME = 2;
+export const MSG_KEY_REQUEST = 3;
 export const EYES = ["left", "right"];
 export const AXES = ["x", "y", "z"];
 /**
@@ -257,4 +262,14 @@ export function depthToWindow(q, format, projection, out) {
 		out[i] = ((B - A * distance) / distance) * 0.5 + 0.5; // ndc z = (A·z + B) / −z with z = −distance
 	}
 	return out;
+}
+
+/// Key-frame request
+
+export function encodeKeyRequest(eye, axis) {
+	return new Uint8Array([MSG_KEY_REQUEST, eye, axis, 0]).buffer;
+}
+export function decodeKeyRequest(buffer) {
+	const b = new Uint8Array(buffer);
+	return { eye: b[1], axis: b[2] };
 }

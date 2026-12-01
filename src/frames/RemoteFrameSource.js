@@ -11,6 +11,8 @@ import { connectClient } from "../remote/peer.js";
 import * as P from "../remote/protocol.js";
 
 const MAX_REQUEST_BUFFER = 64 * 1024; // skip requests while the outgoing buffer is this full
+const MAX_VIDEO_BACKLOG = 4;          // video chunks of one face being decoded before deltas are dropped
+const KEY_REQUEST_INTERVAL = 250;     // ms between two key-frame requests for the same face
 
 export default class RemoteFrameSource {
 	#peer = null;
@@ -20,12 +22,16 @@ export default class RemoteFrameSource {
 	#reassembler = new P.Reassembler((buffer) => this.#onMessage(buffer));
 	#window = { start: performance.now(), frames: 0, bytes: 0, rtt: 0, decode: 0, render: 0, encode: 0 };
 	#decoding = new Map(); // "eye/axis" -> { busy, next: ArrayBuffer | null }
+	#video = new Map(); // "eye/axis" -> { queued, waitingKey, lastKeyRequest } (video colour streams)
 	#workers = [];
 	#jobs = new Map();
 	#nextJob = 0;
 
+	/** Extra delay added to each decode, to simulate a slow client (testing, figures). */
+	simulatedDecodeDelayMs = 0;
+
 	/** Shown in the GUI. Times in ms; ageMs = age of the displayed frames (now − request time). */
-	stats = { state: "disconnected", fps: 0, Mbps: 0, rttMs: 0, ageMs: 0, renderMs: 0, encodeMs: 0, decodeMs: 0 };
+	stats = { state: "disconnected", fps: 0, Mbps: 0, rttMs: 0, ageMs: 0, renderMs: 0, encodeMs: 0, decodeMs: 0, droppedVideo: 0 };
 
 	constructor({ workers = 2 } = {}) {
 		setInterval(() => this.#updateStats(), 1000);
@@ -95,7 +101,7 @@ export default class RemoteFrameSource {
 		const frame = this.#frames.get(key);
 		if (!frame) return;
 		this.#window.bytes += h.bytes;
-		if (P.isVideoFormat(h.colorFormat)) { this.#decodeVideo(frame, key, buffer); return; }
+		if (P.isVideoFormat(h.colorFormat)) { this.#decodeVideo(frame, key, buffer, h); return; }
 		if (h.frameId <= frame.frameId) return;
 		const slot = this.#decoding.get(key) ?? { busy: false, next: null };
 		this.#decoding.set(key, slot);
@@ -123,20 +129,45 @@ export default class RemoteFrameSource {
 		slot.busy = false;
 	}
 
-	/** Video colour: every chunk of a face stream goes, in order, to the same worker (its decoder). */
-	async #decodeVideo(frame, key, buffer) {
-		const worker = this.#workers[(P.EYES.indexOf(frame.eye) * 3 + P.AXES.indexOf(frame.axis)) % this.#workers.length];
+	/**
+	 * Video colour: every chunk of a face stream goes, in order, to the same worker (its decoder).
+	 * Delta chunks cannot be skipped, so the backlog is bounded differently: when more than
+	 * MAX_VIDEO_BACKLOG chunks of a face are being decoded, incoming deltas are dropped, a key frame is
+	 * requested, and decoding resumes at the next key frame. A key frame is also requested when the
+	 * worker could not decode a chunk (stream joined mid-way, decoder error).
+	 */
+	async #decodeVideo(frame, key, buffer, h) {
+		const v = this.#video.get(key) ?? { queued: 0, waitingKey: false, lastKeyRequest: -Infinity };
+		this.#video.set(key, v);
+		if (h.colorFlags & P.COLOR_KEYFRAME) v.waitingKey = false;
+		else if (v.waitingKey || v.queued >= MAX_VIDEO_BACKLOG) {
+			v.waitingKey = true;
+			this.stats.droppedVideo++;
+			this.#requestKey(h, v);
+			return;
+		}
+		const worker = this.#workers[(h.eye * 3 + h.axis) % this.#workers.length];
+		v.queued++;
 		const result = await this.#decode(buffer, worker);
-		if (result.skipped) return;
-		const { header: h, bitmap, depth, decodeMs } = result;
-		if (h.frameId <= frame.frameId) { bitmap.close(); return; }
-		this.#apply(frame, h, bitmap, depth);
+		v.queued--;
+		if (result.skipped) { this.#requestKey(h, v); return; }
+		const { header, bitmap, depth, decodeMs } = result;
+		if (header.frameId <= frame.frameId) { bitmap.close(); return; }
+		this.#apply(frame, header, bitmap, depth);
 		const w = this.#window;
 		w.frames++;
-		w.rtt += performance.now() - h.requestTime;
+		w.rtt += performance.now() - header.requestTime;
 		w.decode += decodeMs;
-		w.render += h.renderMs;
-		w.encode += h.encodeMs;
+		w.render += header.renderMs;
+		w.encode += header.encodeMs;
+	}
+
+	/** Ask the renderer for a key frame on this face stream (at most every KEY_REQUEST_INTERVAL ms). */
+	#requestKey(h, v) {
+		const now = performance.now();
+		if (!this.connected || now - v.lastKeyRequest < KEY_REQUEST_INTERVAL) return;
+		v.lastKeyRequest = now;
+		P.sendChunked(this.#channel, P.encodeKeyRequest(h.eye, h.axis));
 	}
 
 	#decode(buffer, chosen = null) {
@@ -145,7 +176,7 @@ export default class RemoteFrameSource {
 		const id = this.#nextJob++;
 		return new Promise((resolve) => {
 			this.#jobs.set(id, resolve);
-			worker.postMessage({ id, buffer }, [buffer]);
+			worker.postMessage({ id, buffer, delayMs: this.simulatedDecodeDelayMs }, [buffer]);
 		});
 	}
 

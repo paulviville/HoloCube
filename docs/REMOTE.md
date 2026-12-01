@@ -23,9 +23,15 @@ Defined in `src/remote/protocol.js` (single source of truth, imported by both si
 | Message | Content |
 |---|---|
 | Face request (272 B) | type=1, eye, axis, sign, frameId, requestTime (client clock), view[16], projection[16] (f64, column-major, remote space) |
-| Face frame (296 B header + data) | type=2, eye, axis, sign, frameId, requestTime (echo), renderMs, encodeMs, width, height, colorFormat, depthFormat, depthFlags, sizes, view[16], projection[16], colour bytes, depth bytes |
+| Face frame (296 B header + data) | type=2, eye, axis, sign, frameId, requestTime (echo), renderMs, encodeMs, width, height, colorFormat, depthFormat, depthFlags, colorFlags, sizes, view[16], projection[16], colour bytes, depth bytes |
+| Key-frame request (4 B) | type=3, eye, axis: the next frame of that video face stream must be a key frame |
 
-- Colour: JPEG / WebP / PNG of the sRGB render target. Rows are bottom-to-top (GL order); neither side flips them.
+- Colour, images: JPEG / WebP / PNG of the sRGB render target, one independent image per frame. Rows are bottom-to-top (GL order); neither side flips them.
+- Colour, video (WebCodecs H.264 / VP9 / AV1): one encoder per face stream (client, eye, axis) on the renderer, one decoder per stream on the client; a frame carries one encoded chunk, `colorFlags` marks key frames.
+  - Order: a stream's frames enter the encoder in request order (a slot is reserved when the frame is issued, whatever order the read-backs finish in) and are sent in that order.
+  - Key frames: first frame, every *key-frame interval* frames, after a change of resolution / codec / bitrate, when the face changes side (sign: a different image, nothing to predict from), and on a client's key-frame request.
+  - Client backlog: delta chunks cannot be skipped, so when more than 4 chunks of a face are being decoded the client drops incoming deltas, requests a key frame, and resumes at it. It also requests one when a chunk cannot be decoded (stream joined mid-way, decoder error). Latency stays bounded on a slow client.
+  - Reconfiguration flushes the old encoder before closing it (`VideoEncoder.close()` alone drops queued frames without calling back, which stalled the renderer).
 - Depth: each texel is quantized to an integer q on the GPU; the largest value 2^bits − 1 means background.
 
 | Depth format | q | Step (box depth d along the face normal) |
@@ -59,14 +65,16 @@ The renderer can run on another machine on the LAN: open HoloCube with `signal=h
 | Where | Setting | Effect |
 |---|---|---|
 | Renderer | face resolution | 256–2048 px per face |
-| Renderer | colour codec, quality | JPEG / WebP / PNG |
+| Renderer | colour codec | JPEG / WebP / PNG images, or H.264 / VP9 / AV1 video (WebCodecs) |
+| Renderer | image quality | images only |
+| Renderer | video bitrate per face, key-frame interval | video only (default 4 Mbit/s, 60 frames) |
 | Renderer | depth format, delta coding, deflate | see the depth table |
 | Renderer | max fps per face | minimum interval between two renders of the same face |
 | Renderer | frames in flight | frames processed concurrently (render / read-back / encode overlap) |
 | Renderer | GPU read-back | `sync` (blocking `readPixels`) or `async` (pixel-pack buffers + fence) |
 | Client | source, signaling URL, room, (re)connect | — |
 
-Stats (1 s window). Renderer: requests, frames/s, render ms (GPU submission, + read-back when sync), read ms (async read-back wait), encode ms, kB/frame, Mbit/s, frames in flight, pending faces, send buffer. Client: frames/s, Mbit/s, round trip (request sent → frame decoded), frame age (now − request time of the displayed frames), render / encode / decode ms.
+Stats (1 s window). Renderer: requests, frames/s, render ms (GPU submission, + read-back when sync), read ms (async read-back wait), encode ms, kB/frame, Mbit/s, frames in flight, pending faces, send buffer. Client: frames/s, Mbit/s, round trip (request sent → frame decoded), frame age (now − request time of the displayed frames), render / encode / decode ms, video chunks dropped. Renderer also counts key-frame requests. `RemoteFrameSource.simulatedDecodeDelayMs` adds a delay to each decode to simulate a slow client.
 
 ## Measurements (development machine, both pages in one browser, renderer tab in the background; indicative, not a benchmark)
 
@@ -93,10 +101,26 @@ End to end, desktop client (2 visible faces), JPEG 0.8, linear12 + delta + defla
 
 Client decoding (inflate + unpack + conversion to window depth) takes ≈ 8 ms per frame in a worker; on the main thread it competed with rendering and pushed the round trip above 100 ms. The remote composite differs from the local path by 0.13/255 on average (0.08 % of pixels by more than 32/255, at silhouette edges).
 
+### Colour codecs (current version vs previous, same machine, camera orbiting)
+
+1024² faces, linear12 + delta + deflate depth, 2 frames in flight, sync read-back; video at 4 Mbit/s per face, key frame every 60 frames. Accuracy = mean |remote − local| over the screen (/255) once the camera stops.
+
+| Version / colour | Frames/s | Round trip | Colour + depth per frame | Mbit/s | Accuracy |
+|---|---|---|---|---|---|
+| Previous, JPEG 0.8 | ≈ 47 | ≈ 85 ms | 125 kB | ≈ 35 | 0.152 |
+| Current, JPEG 0.8 | ≈ 51–57 | ≈ 72–79 ms | 45 + 55 kB | ≈ 38–43 | 0.152 |
+| Current, H.264 | ≈ 62 | ≈ 63–65 ms | 11 + 54 kB | ≈ 32 | 0.177 |
+| Current, VP9 | ≈ 58 | ≈ 72 ms | 10 + 55 kB | ≈ 29 | 0.177 |
+| Current, AV1 | ≈ 62 | ≈ 63 ms | 10 + 55 kB | ≈ 32 | 0.177 |
+| Current, H.264 + linear8 depth | ≈ 61 | ≈ 87 ms | 11 + 21 kB | ≈ 16.5 | 0.179 |
+
+With video colour, depth is ≈ 85 % of the bytes. Simulated slow client (300 ms per decode, H.264): round trip levels at ≈ 370 ms instead of growing, faces keep updating at ≈ 28 frames/s through key-frame requests, and recover within a second when the delay is removed.
+
+
 ## Notes and limits
 
 - `OffscreenCanvas.convertToBlob` stalls for ~1 s on the main thread of a background tab, and timers are throttled to 1 Hz there: encoding runs in workers, the scheduler is driven by incoming requests and completed frames, and the async read-back polls its fence with MessageChannel tasks (three's `readRenderTargetPixelsAsync` uses `setTimeout`).
 - Chrome reports fence completion late, which is why `async` read-back is slower here despite not blocking.
 - Throughput and latency trade off through *frames in flight*: more overlap, but requests wait longer.
-- Not implemented: face resolution chosen by the client from the projected size, video codecs (WebCodecs) for colour, a single centre-eye render reprojected for both eyes, unordered / unreliable transport.
+- Not implemented: face resolution chosen by the client from the projected size, a single centre-eye render reprojected for both eyes, unordered / unreliable transport, depth in a video stream.
 - The face camera is set by the client; the renderer applies it as is and does not know Tl or Tr.

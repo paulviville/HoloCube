@@ -8,7 +8,7 @@
  * to the same worker. Delta chunks received before the first key frame (or after a decoder error) are
  * skipped until the next key frame.
  *
- * in:  { id, buffer: ArrayBuffer (face-frame message) }
+ * in:  { id, buffer: ArrayBuffer (face-frame message), delayMs?: simulated decoding delay }
  * out: { id, header (decodeFrame without the byte views), bitmap: ImageBitmap, depth: Float32Array, decodeMs }
  *      or { id, skipped: true } when a video chunk cannot be decoded yet.
  */
@@ -62,7 +62,8 @@ async function decodeColor(h) {
 	}
 }
 
-onmessage = async ({ data: { id, buffer } }) => {
+onmessage = async ({ data: { id, buffer, delayMs } }) => {
+	if (delayMs) await new Promise((r) => setTimeout(r, delayMs)); // simulated slow client (testing)
 	const t0 = performance.now();
 	const h = P.decodeFrame(buffer);
 	let bitmap, depthBytes;

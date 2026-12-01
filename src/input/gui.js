@@ -106,7 +106,7 @@ export function addFrameSourceGui(gui, remoteSource) {
 	folder.add(params, "room");
 	folder.add({ connect }, "connect").name("(re)connect");
 	const stats = folder.addFolder("Remote stats (last second)");
-	const labels = { state: "state", fps: "frames/s", Mbps: "Mbit/s", rttMs: "round trip (ms)", ageMs: "frame age (ms)", renderMs: "render (ms)", encodeMs: "encode (ms)", decodeMs: "decode (ms)" };
+	const labels = { state: "state", fps: "frames/s", Mbps: "Mbit/s", rttMs: "round trip (ms)", ageMs: "frame age (ms)", renderMs: "render (ms)", encodeMs: "encode (ms)", decodeMs: "decode (ms)", droppedVideo: "video chunks dropped (total)" };
 	for (const [key, label] of Object.entries(labels)) stats.add(remoteSource.stats, key).name(label).listen().disable();
 	if (params.source === "remote") connect();
 	return folder;
