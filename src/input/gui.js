@@ -14,6 +14,10 @@ export const params = {
 	requestFrames: true,   // when off, the last frames are kept (simulates a stalled stream)
 	colorGain: 1.0,
 	content: "lungs",
+	// Frame source. URL parameters: ?source=remote&signal=http://host:8090&room=default
+	source: new URLSearchParams(location.search).get("source") ?? "local",
+	signalUrl: new URLSearchParams(location.search).get("signal") ?? `${location.protocol}//${location.hostname}:8090`,
+	room: new URLSearchParams(location.search).get("room") ?? "default",
 };
 
 /** Keep `axis[edited]` and rescale the two other components so |axis| = 1. */
@@ -84,4 +88,26 @@ export function createGui(holoCube, callbacks = {}) {
 
 	apply();
 	return gui;
+}
+
+/**
+ * "Frame source" folder: local (in-process) or remote (RemoteRenderer over WebRTC), connection, stats.
+ * Selecting "remote" connects if needed. Encoding settings (resolution, codec, fps) live on the renderer page.
+ * @param {GUI} gui
+ * @param {import("../frames/RemoteFrameSource.js").default} remoteSource
+ */
+export function addFrameSourceGui(gui, remoteSource) {
+	const connect = () => remoteSource.connect({ signalUrl: params.signalUrl, room: params.room });
+	const folder = gui.addFolder("Frame source");
+	folder.add(params, "source", ["local", "remote"]).name("source").onChange((v) => {
+		if (v === "remote" && !remoteSource.connected) connect();
+	});
+	folder.add(params, "signalUrl").name("signaling URL");
+	folder.add(params, "room");
+	folder.add({ connect }, "connect").name("(re)connect");
+	const stats = folder.addFolder("Remote stats (last second)");
+	const labels = { state: "state", fps: "frames/s", Mbps: "Mbit/s", rttMs: "round trip (ms)", ageMs: "frame age (ms)", renderMs: "render (ms)", encodeMs: "encode (ms)", decodeMs: "decode (ms)" };
+	for (const [key, label] of Object.entries(labels)) stats.add(remoteSource.stats, key).name(label).listen().disable();
+	if (params.source === "remote") connect();
+	return folder;
 }

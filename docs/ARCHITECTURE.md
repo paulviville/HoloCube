@@ -10,7 +10,10 @@ Static web page, no build step. three.js **r169**, vendored in `three/` (importe
 | `src/HoloCube.js` | Coordinate framework: Tl (display) and Tr (viewport), point conversions, visible-face test, off-axis face cameras (`offAxisCamera`). No rendering. |
 | `src/HoloCubeDisplay.js` | Per-eye visible objects: translucent `box` and three face quads (`faces`). Places each quad on the side its frame was rendered for and feeds the materials. |
 | `src/frames/FaceFrame.js` | Latest RGB-D image for one (eye, axis), plus the face camera it was rendered with. |
-| `src/frames/LocalFrameSource.js` | Renders the remote scene in-process into float render targets. Same interface as the future `RemoteFrameSource` (WebRTC). |
+| `src/frames/LocalFrameSource.js` | Renders the remote scene in-process into float render targets (reference path, figures). |
+| `src/frames/RemoteFrameSource.js` | Requests face frames from a RemoteRenderer over WebRTC; fills frames asynchronously with the camera actually used. See [REMOTE.md](REMOTE.md). |
+| `src/remote/protocol.js` | Binary protocol (face request / face frame), chunking, deflate. Shared with RemoteRenderer. |
+| `src/remote/peer.js` | WebRTC peer + DataChannel setup through the RemoteRenderer signaling server. |
 | `src/materials/reconstruct.glsl.js` | Shared GLSL: texel → model → local reconstruction, volume test, local depth. |
 | `src/materials/FaceMaterial.js` | Display shader: volume clipping + depth-correct compositing. |
 | `src/materials/PickingMaterial.js` | Writes local positions of texels within a radius of a ray (world-position buffer). |
@@ -24,7 +27,7 @@ Static web page, no build step. three.js **r169**, vendored in `three/` (importe
 ## Frame loop (`main.js › animate`)
 
 1. `holoCube.faceCameras(eyePosition)` → 3 off-axis cameras (remote space), one per axis; an axis whose two faces are both hidden (eye between its planes) is not requested and its quad is hidden.
-2. `frameSource.request(frame, faceCamera, frameId)` for each face (both eyes in XR; left only on desktop). Skipped on desktop when *request frames* is off.
+2. `frameSources[params.source].request(frame, faceCamera, frameId)` for each visible face (local: immediate; remote: asynchronous) (both eyes in XR; left only on desktop). Skipped on desktop when *request frames* is off.
 3. `display.update()` → box/face transforms from Tl, uniforms from each frame's own camera.
 4. `picker.pick(...)` with the desktop or controller ray → pointer position, `lastHit`.
 5. `annotations.update()`, then render the local scene with the local camera (XR: stereo).

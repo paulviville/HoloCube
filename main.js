@@ -15,10 +15,11 @@ import HoloCube, { AXES } from "./src/HoloCube.js";
 import HoloCubeDisplay from "./src/HoloCubeDisplay.js";
 import FaceFrame from "./src/frames/FaceFrame.js";
 import LocalFrameSource from "./src/frames/LocalFrameSource.js";
+import RemoteFrameSource from "./src/frames/RemoteFrameSource.js";
 import Picker from "./src/Picker.js";
 import SpatialAnnotations from "./src/SpatialAnnotations.js";
 import { createRemoteScene } from "./src/scene/remoteScene.js";
-import { createGui, params } from "./src/input/gui.js";
+import { createGui, addFrameSourceGui, params } from "./src/input/gui.js";
 import { createXrInput } from "./src/input/xr.js";
 import { createDesktopInput } from "./src/input/desktop.js";
 
@@ -48,7 +49,10 @@ window.addEventListener("resize", () => {
 /// HoloCube, remote content, frames
 const holoCube = new HoloCube();
 const remote = await createRemoteScene("./");
-const frameSource = new LocalFrameSource(renderer, remote.scene, { width: 2048, height: 2048 });
+const frameSources = {
+	local: new LocalFrameSource(renderer, remote.scene, { width: 2048, height: 2048 }),
+	remote: new RemoteFrameSource(),
+};
 
 const EYES = ["left", "right"];
 const frames = Object.fromEntries(EYES.map((eye) => [eye, Object.fromEntries(AXES.map((axis) => [axis, new FaceFrame(eye, axis)]))]));
@@ -70,13 +74,14 @@ const addAnnotationAtHit = () => { if (lastHit) annotations.add(lastHit); };
 /// Inputs
 const desktop = createDesktopInput(camera, renderer.domElement, { onSelect: addAnnotationAtHit });
 const xr = createXrInput(renderer, scene, holoCube, { onSelect: addAnnotationAtHit });
-createGui(holoCube, {
+const gui = createGui(holoCube, {
 	onColorGain: (v) => { for (const eye of EYES) displays[eye].colorGain = v; },
 	onContentChange: (name) => {
 		remote.content.lungs.visible = name === "lungs";
 		remote.content.knots.visible = name === "knots";
 	},
 });
+addFrameSourceGui(gui, frameSources.remote);
 
 renderer.xr.addEventListener("sessionstart", () => {
 	// Place the XR origin so the user starts where the desktop camera was.
@@ -104,7 +109,7 @@ function requestFaceFrames(eye, eyePosition) {
 	for (const faceCamera of holoCube.faceCameras(eyePosition)) {
 		const frame = frames[eye][faceCamera.axis];
 		frame.visible = faceCamera.visible;
-		if (faceCamera.visible) frameSource.request(frame, faceCamera, frameId);
+		if (faceCamera.visible) frameSources[params.source].request(frame, faceCamera, frameId);
 	}
 }
 
@@ -147,4 +152,4 @@ function animate() {
 renderer.setAnimationLoop(animate);
 
 // Exposed for debugging and figure scripts.
-window.holoCubeApp = { renderer, scene, camera, holoCube, frames, displays, picker, annotations, params, remote };
+window.holoCubeApp = { renderer, scene, camera, holoCube, frames, displays, picker, annotations, params, remote, frameSources };

@@ -5,3 +5,4 @@ A box embedded in a local (immersive) scene that acts as a head-tracked window i
 - three.js r169 (vendored in `three/`), WebGL2, WebXR, no build step.
 - Run: `node ../tools/serve.mjs . 8080` and open http://localhost:8080 (any static server works).
 - Controls: [docs/CONTROLS.md](docs/CONTROLS.md). Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Notation: [docs/paper/notation.md](docs/paper/notation.md).
+- Remote rendering over WebRTC (optional): [docs/REMOTE.md](docs/REMOTE.md), renderer in `../RemoteRenderer/`.

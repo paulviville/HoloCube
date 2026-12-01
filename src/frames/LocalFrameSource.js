@@ -34,8 +34,6 @@ export default class LocalFrameSource {
 			target.depthTexture.format = THREE.DepthFormat;
 			target.depthTexture.type = THREE.FloatType;
 			this.#targets.set(frame, target);
-			frame.color = target.texture;
-			frame.depth = target.depthTexture;
 		}
 		return target;
 	}
@@ -59,6 +57,8 @@ export default class LocalFrameSource {
 		this.#renderer.render(this.#scene, camera);
 		this.#renderer.setRenderTarget(previous);
 
+		frame.color = target.texture; // (re)assign: another source may have replaced them
+		frame.depth = target.depthTexture;
 		frame.setCamera(faceCamera.view, faceCamera.projection);
 		frame.sign = faceCamera.sign;
 		frame.frameId = frameId;

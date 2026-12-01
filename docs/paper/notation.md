@@ -23,7 +23,8 @@ Sources: `Holocube (1).pdf` (notes + draft, workspace root) and `HoloCube.pdf` (
 | face frame | RGB-D image rendered with one face camera, stored with that camera | `FaceFrame` |
 | face quad | Quad carrying a face frame on the display | `HoloCubeDisplay` quads |
 | picking buffer | Off-screen world-position buffer (local positions of candidate hits) | `Picker` |
-| frame source | Producer of face frames (local or remote) | `LocalFrameSource`, `RemoteFrameSource` (planned) |
+| frame source | Producer of face frames (local or remote) | `LocalFrameSource`, `RemoteFrameSource` |
+| face request / face frame | Protocol messages: camera sent to the renderer / RGB-D image returned with that camera | `src/remote/protocol.js` |
 
 ## Matrices
 

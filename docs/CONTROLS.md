@@ -11,6 +11,8 @@
 | Display takes the viewport's proportions (scale normalization) | *normalize scale* | — | — |
 | Remote colour gain (exposure; 1 = unchanged) | *colour gain* | — | — |
 | Remote content | *remote content* (lungs / knots) | — | — |
+| Frame source: local / remote renderer, connect, stats | *Frame source* folder | — | — |
+| Frame source: local / remote renderer, connect, stats | *Frame source* folder | — | — |
 
 Notes
 - *request frames* only affects desktop mode; in XR frames are always requested.
