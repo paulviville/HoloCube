@@ -102,6 +102,7 @@ export function createGui(holoCube, callbacks = {}) {
 export function addFrameSourceGui(gui, remoteSource) {
 	const connect = () => remoteSource.connect({ signalUrl: params.signalUrl, room: params.room });
 	const folder = gui.addFolder("Frame source");
+	folder.add(remoteSource.stats, "state").name("connection").listen().disable();
 	folder.add(params, "source", ["local", "remote"]).name("source").onChange((v) => {
 		if (v === "remote" && !remoteSource.connected) connect();
 	});
