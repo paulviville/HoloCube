@@ -430,11 +430,19 @@
 		transition: "fade",
 		transitionSpeed: "fast",
 		center: false,
+		touch: false, // no swipe navigation on touch screens
 		plugins: [Notes, RevealThree],
 		three: { THREE, maxPixelRatio: 2 },
 	});
 	await deck.initialize();
 	window.deck = deck;
+
+	// Going back to an earlier slide starts it from the top (no fragments shown), not from its last fragment.
+	let lastH = deck.getIndices().h;
+	deck.on("slidechanged", ({ indexh }) => {
+		if (indexh < lastH && deck.availableFragments().prev) deck.navigateFragment(-1);
+		lastH = indexh;
+	});
 
 	// Readouts next to sliders (display only; the scenes get the values through reveal-three).
 	const bindReadout = (input, id, unit) => {
