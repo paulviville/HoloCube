@@ -213,7 +213,7 @@ Our implementation is entirely browser-based. The local application uses three.j
 The depth buffer is quantized on the GPU before read-back. Rather than the non-linear window depth, we transmit the depth **linearly inside the box**: with $`\delta`$ the distance of the texel along the face normal, and $`n`$, $`f`$ the near and far planes of its face camera (recovered from $`P_f`$, so no extra field is needed),
 
 ```math
-t = \frac{\delta - n}{f - n}, \qquad q = \operatorname{round}\big(t\,(2^b - 2)\big), \qquad\text{(8)}
+t = \frac{\delta - n}{f - n}, \qquad q = \mathrm{round}\big(t\,(2^b - 2)\big), \qquad\text{(8)}
 ```
 
 with $`q = 2^b - 1`$ reserved for the background. With $`b = 12`$ bits the step is $`d_a/4094`$, 0.24 mm for a 1 m box, uniform over the volume; with 8 bits, 3.9 mm. Values are delta-coded along rows, split into high and low bytes and deflated. On the client, $`q`$ is converted back to window depth so that the same shaders serve locally and remotely rendered frames.
