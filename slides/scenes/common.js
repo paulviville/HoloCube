@@ -140,6 +140,8 @@ export class FrustaLines {
 
 const markerGeometry = new THREE.SphereGeometry(1, 16, 12);
 const markerMaterial = new THREE.MeshBasicMaterial({ color: COLORS.marker });
+// In remote views: green and smaller, to show where annotations are stored — the renderer never draws them.
+const remoteMarkerMaterial = new THREE.MeshBasicMaterial({ color: 0x2f9e44, depthTest: false }); // drawn on top: a marker of where data is stored, not part of the render
 
 /** Annotation markers of a group, shown in local space (through Tl·Tr⁻¹) or in remote space. */
 class Markers {
@@ -162,8 +164,9 @@ class Markers {
 				m.scale.setScalar(this.radius * holoCube.displayExtent.x);
 			} else {
 				m.position.copy(a);
-				m.scale.setScalar(this.radius * holoCube.viewportScale.x);
-				m.material = markerMaterial;
+				m.scale.setScalar(0.8 * this.radius * holoCube.viewportScale.x);
+				m.material = remoteMarkerMaterial;
+				m.renderOrder = 10;
 			}
 		});
 	}
@@ -172,7 +175,8 @@ class Markers {
 /**
  * HoloView — a local scene with a Holocube display running the real pipeline.
  * options: group, frameSize, stage, interactive, autoOrbit, camera {position, target}, grid,
- *          picking (hover pointer + shift-click annotation), probe {position, radius},
+ *          picking (hover pointer + shift-click annotation), probe {x, y, z, radius, shape: "sphere" | "cylinder",
+ *          length (cylinder, along x)},
  *          color (this user's colour in remote views)
  */
 export class HoloView {
@@ -209,7 +213,13 @@ export class HoloView {
 		this.markers = new Markers(0.03);
 		scene.add(this.markers.group);
 
-		this.probe = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.MeshStandardMaterial({ color: 0xe8590c, roughness: 0.45 }));
+		const cylinder = options.probe?.shape === "cylinder";
+		this.probe = new THREE.Mesh(
+			cylinder ? new THREE.CylinderGeometry(1, 1, 1, 48) : new THREE.SphereGeometry(1, 48, 32),
+			new THREE.MeshStandardMaterial({ color: 0xe8590c, roughness: 0.45 }),
+		);
+		this.probe.userData.cylinder = cylinder;
+		if (cylinder) this.probe.rotation.z = Math.PI / 2; // along x
 		this.probe.visible = !!options.probe;
 		if (options.probe) this.setProbe(options.probe);
 		scene.add(this.probe);
@@ -236,12 +246,15 @@ export class HoloView {
 
 	setStage(id) { this.display.stage = stageById(id).value; }
 
-	setProbe({ x, y, z, radius }) {
+	setProbe({ x, y, z, radius, length }) {
 		if (x !== undefined || y !== undefined || z !== undefined) {
 			const p = this.probe.position;
 			this.probe.position.set(x ?? p.x, y ?? p.y, z ?? p.z);
 		}
-		if (radius) this.probe.scale.setScalar(radius);
+		if (this.probe.userData.cylinder) {
+			const sc = this.probe.scale;
+			this.probe.scale.set(radius ?? sc.x, length ?? sc.y, radius ?? sc.z);
+		} else if (radius) this.probe.scale.setScalar(radius);
 	}
 
 	#setupPicking(canvas) {

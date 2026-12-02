@@ -131,11 +131,11 @@
 		</div>
 		<div>
 			<ul style="font-size:0.75em">
-				<li>From outside, <b>at most three</b> faces</li>
-				<li>Per axis, compare the eye with the cube: <b>in front</b>, <b>behind</b>, or <b>level</b></li>
-				<li>Level with the cube on an axis: <b>no face</b> on that axis, nothing to request</li>
+				<li>The eye is converted to <b>model space</b> (local → model: T<sub>l</sub><sup>−1</sup>), where the cube is [−½, ½]³</li>
+				<li>Per axis, compare the eye's coordinate with ±½: <b>in front</b> (&gt; ½), <b>behind</b> (&lt; −½), or <b>level</b></li>
+				<li>From outside, <b>at most three</b> faces; level on an axis: <b>no face</b> on that axis, nothing to request</li>
 			</ul>
-			<p class="note">The test is done in the cube's own space, so it holds for any placement.</p>
+			<p class="note">In model space the test is the same for any placement, rotation or scale of the display.</p>
 		</div>
 	</div>
 	<aside class="notes">Move the slider until the eye is level with the box: the top face disappears.</aside>
@@ -147,7 +147,7 @@
 	<h2>Each face is a window</h2>
 	<canvas id="offaxisCanvas" style="aspect-ratio:2.75" data-three="./scenes/offaxis.js" data-three-dispose></canvas>
 	<div class="caption"><b>Left</b>: the eye, one face and its camera, seen from the side. <b>Right</b>: what that camera renders — the remote scene through the face, as through a window.</div>
-	<p style="font-size:0.62em;margin-top:0.5em">The camera is built from the <b>eye</b> and the <b>corners of the face</b> (an off-axis camera, as in CAVEs and head-tracked screens). It starts on the face and stops at the opposite face of the cube.</p>
+	<p style="font-size:0.62em;margin-top:0.5em">The camera is built from the <b>eye</b> and the <b>corners of the face</b> (an off-axis camera, as in CAVEs and head-tracked screens). It starts on the face and stops at the opposite face of the cube. Both are first <b>converted into remote space</b> (local → model → remote: T<sub>r</sub> · T<sub>l</sub><sup>−1</sup>), so its view and projection matrices are those of a camera in the remote scene: that is what the renderer receives.</p>
 	<aside class="notes">Same construction as in head-coupled "fish tank" displays, but computed in the remote scene.</aside>
 </section>
 
@@ -192,16 +192,16 @@
 	<div class="cols-wide">
 		<div>
 			<canvas id="stagesCanvas" data-three="./scenes/holocube-live.js" data-three-dispose
-				data-three-options='{"stage":"raw","autoOrbit":0.1,"probe":{"x":0.12,"y":1.02,"z":0.1,"radius":0.14},"camera":{"position":[1.4,1.35,1.7]}}'></canvas>
+				data-three-options='{"stage":"raw","autoOrbit":0.1,"probe":{"shape":"cylinder","x":0,"y":1.02,"z":0.1,"radius":0.04,"length":2.4},"camera":{"position":[1.4,1.35,1.7]}}'></canvas>
 			<div class="controls-row">
-				<label>move the local sphere <input type="range" min="-0.45" max="0.45" step="0.01" value="0.1" data-three-target="stagesCanvas" data-three-input="probe" data-three-key="z"></label>
+				<label>move the local cylinder <input type="range" min="-0.45" max="0.45" step="0.01" value="0.1" data-three-target="stagesCanvas" data-three-input="probe" data-three-key="z"></label>
 			</div>
 		</div>
 		<ol class="steps">
-			<li>The raw frames on the faces: background and a flat image, the local sphere is hidden</li>
+			<li>The raw frames on the faces: background and a flat image; the local cylinder crossing the display is hidden inside it</li>
 			<li class="fragment" data-three-on-show="stage" data-three-on-show-data='"filtered"' data-three-on-hide="stage" data-three-on-hide-data='"raw"'>With the depth, each pixel is put back where it is in the remote scene; <b>only what is inside the cube is kept</b></li>
 			<li class="fragment" data-three-on-show="stage" data-three-on-show-data='"positions"' data-three-on-hide="stage" data-three-on-hide-data='"filtered"'>This is what the shader sees: each pixel's position in the cube</li>
-			<li class="fragment" data-three-on-show="stage" data-three-on-show-data='"embedded"' data-three-on-hide="stage" data-three-on-hide-data='"positions"'>Each pixel is drawn <b>at its real depth</b>: local and remote objects hide each other correctly</li>
+			<li class="fragment" data-three-on-show="stage" data-three-on-show-data='"embedded"' data-three-on-hide="stage" data-three-on-hide-data='"positions"'>Each pixel is drawn <b>at its real depth</b>: local and remote objects hide each other correctly, and the cylinder passes in front of and behind the content</li>
 		</ol>
 	</div>
 	<aside class="notes">Filtering also removes the background for free: it sits on the far face, outside the open cube.</aside>
@@ -211,14 +211,15 @@
 <section>
 	<div class="kicker">Back in 3D</div>
 	<h2>One pixel's journey</h2>
-	<div class="chain" style="font-size:0.68em;margin-top:1em">
-		<div class="step remote"><b>Face image</b>pixel + depth</div><div class="arrow">→</div>
-		<div class="step remote"><b>Remote scene</b>with the frame's camera</div><div class="arrow">→</div>
-		<div class="step"><b>Cube</b>inside? keep : drop</div><div class="arrow">→</div>
-		<div class="step local"><b>Local scene</b>through the display</div><div class="arrow">→</div>
+	<div class="chain" style="font-size:0.64em;margin-top:1em">
+		<div class="step remote"><b>Face image</b>pixel (u, v) + depth z</div><div class="arrow">P<sub>f</sub><sup>−1</sup>, V<sub>f</sub><sup>−1</sup><br>→</div>
+		<div class="step remote"><b>Remote space</b>point in the remote scene<br>(the frame's own camera)</div><div class="arrow">T<sub>r</sub><sup>−1</sup><br>→</div>
+		<div class="step"><b>Model space</b>unit cube: inside? keep : drop</div><div class="arrow">T<sub>l</sub><br>→</div>
+		<div class="step local"><b>Local space</b>point in the user's scene</div><div class="arrow">→</div>
 		<div class="step local"><b>User's view</b>depth written</div>
 	</div>
 	<ul style="font-size:0.7em;margin-top:1.4em">
+		<li>Three spaces, two conversions: <span class="remote">remote</span> → <b>model</b> by T<sub>r</sub><sup>−1</sup>, <b>model</b> → <span class="local">local</span> by T<sub>l</sub></li>
 		<li>Everything happens in one fragment shader (~50 lines), per pixel, every frame</li>
 		<li>The same reconstructed positions serve occlusion, picking and annotations</li>
 	</ul>
@@ -255,8 +256,8 @@
 		<canvas id="annotCanvas" data-three="./scenes/holocube-live.js" data-three-dispose
 			data-three-options='{"autoOrbit":0.1,"camera":{"position":[1.4,1.35,1.7]},"annotations":[[-0.033,-0.045,0.038],[0.12,0.05,0.0],[-0.15,0.2,0.05],[0.3,-0.3,0.1]]}'></canvas>
 		<ol class="steps">
-			<li>Markers are stored in <span class="remote">remote</span> coordinates</li>
-			<li class="fragment" data-three-on-show="zoomTo" data-three-on-show-data='{"zoom":2}' data-three-on-hide="zoomTo" data-three-on-hide-data='{"zoom":1}'>Zoom the viewport: markers stay on the data</li>
+			<li>Markers are stored in <span class="remote">remote</span> coordinates, and converted to <span class="local">local</span> coordinates (T<sub>l</sub> · T<sub>r</sub><sup>−1</sup>) for display</li>
+			<li class="fragment" data-three-on-show="zoomTo" data-three-on-show-data='{"zoom":2}' data-three-on-hide="zoomTo" data-three-on-hide-data='{"zoom":1}'>So zooming the viewport (T<sub>r</sub>) moves them with the data</li>
 			<li class="fragment">Outside the viewport: hidden, like the content</li>
 		</ol>
 	</div>
@@ -276,7 +277,7 @@
 		<div>
 			<canvas id="collabRemote" class="tall" data-three="./scenes/remote-view.js" data-three-dispose
 				data-three-options='{"group":"collab","camera":{"position":[2.6,2.2,3.4]}}'></canvas>
-			<div class="caption"><span class="remote">Remote scene</span> · one viewport, both users' cameras</div>
+			<div class="caption"><span class="remote">Remote scene</span> · one viewport, both users' cameras · <span style="color:#2f9e44;font-weight:600">green</span>: where annotations are stored (not rendered by the renderer)</div>
 		</div>
 		<div>
 			<canvas id="collabB" class="tall" data-three="./scenes/local-view.js" data-three-dispose
@@ -286,7 +287,7 @@
 	</div>
 	<ul style="font-size:0.62em;margin-top:0.5em">
 		<li>Everyone looks at the <b>same bounded region</b>; each receives frames for their own eyes</li>
-		<li class="fragment" data-three-target="collabA" data-three-on-show="annotations" data-three-on-show-data='[[-0.033,-0.045,0.038],[0.12,0.05,0.0]]' data-three-on-hide="annotations" data-three-on-hide-data='[]'>Annotations are in remote space, so they are <b>shared as they are</b></li>
+		<li class="fragment" data-three-target="collabA" data-three-on-show="annotations" data-three-on-show-data='[[-0.033,-0.045,0.038],[0.12,0.05,0.0]]' data-three-on-hide="annotations" data-three-on-hide-data='[]'>Annotations are <b>stored as remote coordinates</b>, so they are shared as they are; each display draws them locally — the remote render never contains them</li>
 	</ul>
 	<aside class="notes">Synchronize the viewport transform and the annotation list; each user keeps their own display placement.</aside>
 </section>
