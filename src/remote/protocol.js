@@ -2,7 +2,7 @@
  * HoloCube remote rendering protocol (binary, little-endian), shared by HoloCube (client)
  * and RemoteRenderer. See docs/REMOTE.md.
  *
- * FACE REQUEST (client -> renderer), 272 bytes
+ * FACE REQUEST (client -> renderer), 280 bytes
  *   0  u8   type = 1
  *   1  u8   eye          0 = left, 1 = right
  *   2  u8   axis         0 = x, 1 = y, 2 = z
@@ -11,6 +11,9 @@
  *   8  f64  requestTime  client clock (performance.now), echoed back
  *  16  f64  view[16]        face camera view matrix, remote space, column-major
  * 144  f64  projection[16]  face camera projection matrix, column-major
+ * 272  u8   displayType   DISPLAY_TYPES index: 0 cube (HoloCube), 1 sphere (HoloSphere: one frame per
+ *                       eye, axis 0, sign +1). A 272-byte request (older clients) is a cube.
+ * 273  7 bytes reserved
  *
  * FACE FRAME (renderer -> client), 296-byte header + colour bytes + depth bytes
  *   0  u8   type = 2
@@ -38,6 +41,7 @@ export const MSG_REQUEST = 1;
 export const MSG_FRAME = 2;
 export const MSG_KEY_REQUEST = 3;
 export const EYES = ["left", "right"];
+export const DISPLAY_TYPES = ["cube", "sphere"];
 export const AXES = ["x", "y", "z"];
 /**
  * Colour formats. image/*: one still image per frame. video/*: one WebCodecs EncodedVideoChunk per frame,
@@ -61,7 +65,7 @@ export const DEPTH_BITS = [16, 16, 12, 8];
 export const DEPTH_DEFLATE = 1;
 export const DEPTH_DELTA = 2;
 
-const REQUEST_BYTES = 272;
+const REQUEST_BYTES = 280;
 const FRAME_HEADER_BYTES = 296;
 
 function writeMatrix(view, offset, elements) {
@@ -73,7 +77,7 @@ function readMatrix(view, offset) {
 	return m;
 }
 
-/** @param {{eye:number, axis:number, sign:number, frameId:number, requestTime:number, view:number[], projection:number[]}} r */
+/** @param {{eye:number, axis:number, sign:number, frameId:number, requestTime:number, view:number[], projection:number[], displayType?:number}} r */
 export function encodeRequest(r) {
 	const buffer = new ArrayBuffer(REQUEST_BYTES);
 	const v = new DataView(buffer);
@@ -85,6 +89,7 @@ export function encodeRequest(r) {
 	v.setFloat64(8, r.requestTime, true);
 	writeMatrix(v, 16, r.view);
 	writeMatrix(v, 144, r.projection);
+	v.setUint8(272, r.displayType ?? 0);
 	return buffer;
 }
 
@@ -94,6 +99,7 @@ export function decodeRequest(buffer) {
 		eye: v.getUint8(1), axis: v.getUint8(2), sign: v.getInt8(3),
 		frameId: v.getUint32(4, true), requestTime: v.getFloat64(8, true),
 		view: readMatrix(v, 16), projection: readMatrix(v, 144),
+		displayType: buffer.byteLength > 272 ? v.getUint8(272) : 0,
 	};
 }
 

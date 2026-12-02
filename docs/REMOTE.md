@@ -22,7 +22,7 @@ Defined in `src/remote/protocol.js` (single source of truth, imported by both si
 
 | Message | Content |
 |---|---|
-| Face request (272 B) | type=1, eye, axis, sign, frameId, requestTime (client clock), view[16], projection[16] (f64, column-major, remote space) |
+| Face request (280 B) | type=1, eye, axis, sign, frameId, requestTime (client clock), view[16], projection[16] (f64, column-major, remote space), displayType (0 cube, 1 sphere — HoloSphere; a 272-byte request is a cube) |
 | Face frame (296 B header + data) | type=2, eye, axis, sign, frameId, requestTime (echo), renderMs, encodeMs, width, height, colorFormat, depthFormat, depthFlags, colorFlags, sizes, view[16], projection[16], colour bytes, depth bytes |
 | Key-frame request (4 B) | type=3, eye, axis: the next frame of that video face stream must be a key frame |
 

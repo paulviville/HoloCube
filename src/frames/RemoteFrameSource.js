@@ -33,7 +33,9 @@ export default class RemoteFrameSource {
 	/** Shown in the GUI. Times in ms; ageMs = age of the displayed frames (now − request time). */
 	stats = { state: "disconnected", fps: 0, Mbps: 0, rttMs: 0, ageMs: 0, renderMs: 0, encodeMs: 0, decodeMs: 0, droppedVideo: 0 };
 
-	constructor({ workers = 2 } = {}) {
+	/** @param {{workers?: number, displayType?: number}} options  displayType: protocol DISPLAY_TYPES index */
+	constructor({ workers = 2, displayType = 0 } = {}) {
+		this.displayType = displayType;
 		setInterval(() => this.#updateStats(), 1000);
 		for (let i = 0; i < workers; i++) {
 			const worker = new Worker(new URL("./frameDecoder.worker.js", import.meta.url), { type: "module" });
@@ -87,6 +89,7 @@ export default class RemoteFrameSource {
 			requestTime: performance.now(),
 			view: faceCamera.view.elements,
 			projection: faceCamera.projection.elements,
+			displayType: this.displayType,
 		}));
 	}
 
