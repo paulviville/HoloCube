@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Holocube — slides</title>
+	<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reset.css">
+	<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reveal.css">
+	<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/theme/white.css">
+	<link rel="stylesheet" href="theme.css">
+</head>
+<body>
+<div class="reveal"><div class="slides">
+
+<!-- ============================================================ 1. Title -->
+<section>
+	<div class="cols-wide" style="align-items:center">
+		<div>
+			<div class="kicker">Remote rendering · Immersive analytics</div>
+			<h1 style="margin-bottom:0.2em">Holocube</h1>
+			<p style="font-size:0.85em;color:var(--ink-2);margin-top:0">A holographic viewport for remote rendering in immersive environments</p>
+			<p style="font-size:0.62em;margin-top:1.6em"><b>[Author 1]</b>, [Author 2]<br><span class="muted">[Affiliation] · [Event, date]</span></p>
+			<div class="placeholder" style="width:180px;height:64px;margin-top:0.8em">[logo]</div>
+		</div>
+		<canvas id="titleCanvas" class="square" data-three="./scenes/holocube-live.js" data-three-preload
+			data-three-options='{"autoOrbit":0.22,"camera":{"position":[1.6,1.6,2.0],"fov":40},"grid":true}'></canvas>
+	</div>
+	<aside class="notes">A box in the local scene that shows a remotely rendered scene. Everything on screen is rendered live in the browser with the real implementation.</aside>
+</section>
+
+<!-- ============================================================ 2. Context -->
+<section>
+	<div class="kicker">Context</div>
+	<h2>Immersive analytics needs remote rendering</h2>
+	<div class="cols">
+		<ul>
+			<li>Scientific visualization in VR: better understanding of 3D structure, shared exploration</li>
+			<li>Simulations are <b>heavy to render</b> and <b>heavy to move</b> (tens to hundreds of terabytes)</li>
+			<li>Standalone headsets have limited compute</li>
+		</ul>
+		<div class="card">
+			<h3>So: render remotely, stream images</h3>
+			<p>A workstation or cluster renders; the headset displays. No data transfer, any headset.</p>
+			<p class="muted">The catch is how the stream behaves in VR.</p>
+		</div>
+	</div>
+	<aside class="notes">Dataset size figure to be sourced before the talk.</aside>
+</section>
+
+<!-- ============================================================ 3. Why streaming VR is fragile -->
+<section>
+	<div class="kicker">Context</div>
+	<h2>Streaming to a headset is fragile</h2>
+	<div class="stats" style="margin-bottom:1em">
+		<div class="stat"><div class="value">90–120 Hz</div><div class="label">frame rate expected by headsets</div></div>
+		<div class="stat"><div class="value">every head motion</div><div class="label">must update the image without delay</div></div>
+		<div class="stat"><div class="value">otherwise</div><div class="label">discomfort, cybersickness</div></div>
+	</div>
+	<div class="chain">
+		<div class="step">head moves</div><div class="arrow">→</div>
+		<div class="step">network</div><div class="arrow">→</div>
+		<div class="step">render</div><div class="arrow">→</div>
+		<div class="step">encode</div><div class="arrow">→</div>
+		<div class="step">network</div><div class="arrow">→</div>
+		<div class="step">decode · display</div>
+	</div>
+	<p style="font-size:0.7em;margin-top:1em">Distance, routing, render time and bandwidth make this chain <b>long and unstable</b>. Streaming the whole view puts all of it between the user's head and the image.</p>
+	<aside class="notes">Optionally quote the propagation delay per distance (to source).</aside>
+</section>
+
+<!-- ============================================================ 4. A window, not the world -->
+<section>
+	<div class="kicker">The idea</div>
+	<h2>Stream a window, not the world</h2>
+	<div class="cols-wide">
+		<canvas id="windowCanvas" data-three="./scenes/holocube-live.js" data-three-dispose
+			data-three-options='{"autoOrbit":0.15,"show":{"box":false,"faces":false}}'></canvas>
+		<ol class="steps">
+			<li>The headset renders its own <span class="local">local scene</span>, at full rate</li>
+			<li class="fragment" data-three-on-show="show" data-three-on-show-data='{"box":true}' data-three-on-hide="show" data-three-on-hide-data='{"box":false}'>A box is placed in it: the <span class="local">display</span></li>
+			<li class="fragment" data-three-on-show="show" data-three-on-show-data='{"faces":true}' data-three-on-hide="show" data-three-on-hide-data='{"faces":false}'>Only the content of the box is <span class="remote">rendered remotely</span></li>
+			<li class="fragment">Head motion, hands, tools stay local: a slow or late stream only affects the box</li>
+		</ol>
+	</div>
+	<aside class="notes">This is the Holocube: a dynamic 3D viewport embedded in a locally computed scene.</aside>
+</section>
+
+<!-- ============================================================ 5. One cube, two placements -->
+<section>
+	<div class="kicker">The idea</div>
+	<h2>One cube, two placements</h2>
+	<div class="cols">
+		<div>
+			<canvas id="spacesLocal" data-three="./scenes/local-view.js" data-three-dispose
+				data-three-options='{"group":"spaces","autoOrbit":0.12,"frameSize":768}'></canvas>
+			<div class="caption"><span class="local">Local scene</span> · the <b>display</b> is the cube placed by <b>Tl</b></div>
+		</div>
+		<div>
+			<canvas id="spacesRemote" data-three="./scenes/remote-view.js" data-three-dispose
+				data-three-options='{"group":"spaces","frusta":false}'></canvas>
+			<div class="caption"><span class="remote">Remote scene</span> · the <b>viewport</b> is the cube placed by <b>Tr</b></div>
+		</div>
+	</div>
+	<ol class="steps" style="margin-top:0.6em">
+		<li class="fragment" data-three-target="spacesLocal" data-three-on-show="display" data-three-on-show-data='{"scale":0.6}' data-three-on-hide="display" data-three-on-hide-data='{"scale":1}'>Changing <b>Tl</b> moves or resizes the display: the content follows</li>
+		<li class="fragment" data-three-target="spacesLocal" data-three-on-show="zoomTo" data-three-on-show-data='{"zoom":2}' data-three-on-hide="zoomTo" data-three-on-hide-data='{"zoom":1}'>Changing <b>Tr</b> pans, zooms, tilts the view of the remote scene</li>
+	</ol>
+	<aside class="notes">Mathematically the Holocube is just a conversion tool: a unit cube and two transforms.</aside>
+</section>
+
+<!-- ============================================================ 6. Six conversions -->
+<section>
+	<div class="kicker">The idea</div>
+	<h2>Three spaces, six conversions</h2>
+	<img class="figure" src="../figures/out/fig-spaces.svg" alt="Local, model and remote spaces and the conversions between them" style="display:block;max-height:560px;width:auto;margin:0 auto">
+	<aside class="notes">Every point can travel local ↔ cube ↔ remote. The eye goes local → remote to build the cameras; reconstructed texels and annotations go remote → local.</aside>
+</section>
+
+<!-- ============================================================ 7. Visible faces -->
+<section>
+	<div class="kicker">Rendering the faces</div>
+	<h2>Which faces does the user see?</h2>
+	<div class="cols-wide">
+		<div>
+			<canvas id="facesCanvas" data-three="./scenes/visible-faces.js" data-three-dispose
+				data-three-options='{"readout":"facesReadout"}'></canvas>
+			<div class="controls-row">
+				<label>eye height <input type="range" min="-1.2" max="1.4" step="0.01" value="0.9" data-three-input="eye" data-three-key="y"></label>
+				<span>visible: <span id="facesReadout" class="readout">–</span></span>
+			</div>
+		</div>
+		<div>
+			<ul style="font-size:0.75em">
+				<li>From outside, <b>at most three</b> faces</li>
+				<li>Per axis, compare the eye with the cube: <b>in front</b>, <b>behind</b>, or <b>level</b></li>
+				<li>Level with the cube on an axis: <b>no face</b> on that axis, nothing to request</li>
+			</ul>
+			<p class="note">The test is done in the cube's own space, so it holds for any placement.</p>
+		</div>
+	</div>
+	<aside class="notes">Move the slider until the eye is level with the box: the top face disappears.</aside>
+</section>
+
+<!-- ============================================================ 8. Off-axis -->
+<section>
+	<div class="kicker">Rendering the faces</div>
+	<h2>Each face is a window</h2>
+	<canvas id="offaxisCanvas" style="aspect-ratio:2.75" data-three="./scenes/offaxis.js" data-three-dispose></canvas>
+	<div class="caption"><b>Left</b>: the eye, one face and its camera, seen from the side. <b>Right</b>: what that camera renders — the remote scene through the face, as through a window.</div>
+	<p style="font-size:0.62em;margin-top:0.5em">The camera is built from the <b>eye</b> and the <b>corners of the face</b> (an off-axis camera, as in CAVEs and head-tracked screens). It starts on the face and stops at the opposite face of the cube.</p>
+	<aside class="notes">Same construction as in head-coupled "fish tank" displays, but computed in the remote scene.</aside>
+</section>
+
+<!-- ============================================================ 9. Three cameras -->
+<section>
+	<div class="kicker">Rendering the faces</div>
+	<h2>Three faces, three cameras</h2>
+	<div class="cols-wide">
+		<canvas id="frustaCanvas" data-three="./scenes/visible-faces.js" data-three-dispose
+			data-three-options='{"frusta":true,"orbit":0.25}'></canvas>
+		<ul style="font-size:0.72em">
+			<li>One camera per visible face, computed every frame from the tracked eye</li>
+			<li>The cameras touch along the cube's edges and do not overlap</li>
+			<li>They <b>overreach</b> the box sideways: the images contain things outside the cube</li>
+		</ul>
+	</div>
+	<aside class="notes">The overreach is removed later by filtering.</aside>
+</section>
+
+<!-- ============================================================ 10. The request -->
+<section>
+	<div class="kicker">Rendering the faces</div>
+	<h2>What goes over the network</h2>
+	<div class="chain" style="font-size:0.7em;justify-content:center;margin-top:1.2em">
+		<div class="step local"><b>Face request</b>eye · face · frame id<br>the face camera</div>
+		<div class="arrow">→</div>
+		<div class="step"><b>Remote renderer</b>renders the remote scene<br>with that camera</div>
+		<div class="arrow">→</div>
+		<div class="step remote"><b>Face frame</b>colour image · depth image<br>+ the camera used</div>
+	</div>
+	<ul style="font-size:0.7em;margin-top:1.4em">
+		<li>No scene data, no geometry, no synchronization: any renderer that takes a camera and returns colour and depth works</li>
+		<li>Each frame carries <b>the camera it was rendered with</b> — this matters when frames are late</li>
+	</ul>
+	<aside class="notes">ParaView scripts, Unity hooks, or GPU call interception can all provide this interface.</aside>
+</section>
+
+<!-- ============================================================ 11. Putting the image back in 3D -->
+<section>
+	<div class="kicker">Back in 3D</div>
+	<h2>Putting the image back in 3D</h2>
+	<div class="cols-wide">
+		<div>
+			<canvas id="stagesCanvas" data-three="./scenes/holocube-live.js" data-three-dispose
+				data-three-options='{"stage":"raw","autoOrbit":0.1,"probe":{"x":0.12,"y":1.02,"z":0.1,"radius":0.14},"camera":{"position":[1.4,1.35,1.7]}}'></canvas>
+			<div class="controls-row">
+				<label>move the local sphere <input type="range" min="-0.45" max="0.45" step="0.01" value="0.1" data-three-target="stagesCanvas" data-three-input="probe" data-three-key="z"></label>
+			</div>
+		</div>
+		<ol class="steps">
+			<li>The raw frames on the faces: background and a flat image, the local sphere is hidden</li>
+			<li class="fragment" data-three-on-show="stage" data-three-on-show-data='"filtered"' data-three-on-hide="stage" data-three-on-hide-data='"raw"'>With the depth, each pixel is put back where it is in the remote scene; <b>only what is inside the cube is kept</b></li>
+			<li class="fragment" data-three-on-show="stage" data-three-on-show-data='"positions"' data-three-on-hide="stage" data-three-on-hide-data='"filtered"'>This is what the shader sees: each pixel's position in the cube</li>
+			<li class="fragment" data-three-on-show="stage" data-three-on-show-data='"embedded"' data-three-on-hide="stage" data-three-on-hide-data='"positions"'>Each pixel is drawn <b>at its real depth</b>: local and remote objects hide each other correctly</li>
+		</ol>
+	</div>
+	<aside class="notes">Filtering also removes the background for free: it sits on the far face, outside the open cube.</aside>
+</section>
+
+<!-- ============================================================ 12. A texel's journey -->
+<section>
+	<div class="kicker">Back in 3D</div>
+	<h2>One pixel's journey</h2>
+	<div class="chain" style="font-size:0.68em;margin-top:1em">
+		<div class="step remote"><b>Face image</b>pixel + depth</div><div class="arrow">→</div>
+		<div class="step remote"><b>Remote scene</b>with the frame's camera</div><div class="arrow">→</div>
+		<div class="step"><b>Cube</b>inside? keep : drop</div><div class="arrow">→</div>
+		<div class="step local"><b>Local scene</b>through the display</div><div class="arrow">→</div>
+		<div class="step local"><b>User's view</b>depth written</div>
+	</div>
+	<ul style="font-size:0.7em;margin-top:1.4em">
+		<li>Everything happens in one fragment shader (~50 lines), per pixel, every frame</li>
+		<li>The same reconstructed positions serve occlusion, picking and annotations</li>
+	</ul>
+	<aside class="notes">Slide "so many matrices" of the original deck, without the matrices.</aside>
+</section>
+
+<!-- ============================================================ 13. Picking -->
+<section>
+	<div class="kicker">Interacting</div>
+	<h2>Picking the remote content</h2>
+	<div class="cols-wide">
+		<div>
+			<canvas id="pickCanvas" data-three="./scenes/picking.js" data-three-dispose></canvas>
+			<div class="controls-row">
+				<label>beam radius <input type="range" min="0.5" max="25" step="0.5" value="8" data-three-input="radius" data-three-key="mm"></label>
+				<span class="readout" id="pickReadout">8 mm</span>
+			</div>
+		</div>
+		<ul style="font-size:0.7em">
+			<li>The reconstructed positions are written to a <b>picking buffer</b></li>
+			<li>Pixels close to the ray are candidates (highlighted); the closest to the hand is the hit</li>
+			<li>Small radius: the ray can slip between pixels. Large: grazing hits.</li>
+			<li class="muted">Only what is visible in the frames can be picked</li>
+		</ul>
+	</div>
+	<aside class="notes">On a Quest 3, a 3 mm beam with a 1024² buffer worked without visible cost (earlier implementation, to re-measure).</aside>
+</section>
+
+<!-- ============================================================ 14. Annotations -->
+<section>
+	<div class="kicker">Interacting</div>
+	<h2>Annotations live in the remote scene</h2>
+	<div class="cols-wide">
+		<canvas id="annotCanvas" data-three="./scenes/holocube-live.js" data-three-dispose
+			data-three-options='{"autoOrbit":0.1,"camera":{"position":[1.4,1.35,1.7]},"annotations":[[-0.033,-0.045,0.038],[0.12,0.05,0.0],[-0.15,0.2,0.05],[0.3,-0.3,0.1]]}'></canvas>
+		<ol class="steps">
+			<li>Markers are stored in <span class="remote">remote</span> coordinates</li>
+			<li class="fragment" data-three-on-show="zoomTo" data-three-on-show-data='{"zoom":2}' data-three-on-hide="zoomTo" data-three-on-hide-data='{"zoom":1}'>Zoom the viewport: markers stay on the data</li>
+			<li class="fragment">Outside the viewport: hidden, like the content</li>
+		</ol>
+	</div>
+	<aside class="notes">Same chain as the pixels: remote → cube (inside?) → local.</aside>
+</section>
+
+<!-- ============================================================ 15. Collaboration -->
+<section>
+	<div class="kicker">Interacting</div>
+	<h2>Collaboration: one viewport, many users</h2>
+	<div class="cols-3">
+		<div>
+			<canvas id="collabA" class="tall" data-three="./scenes/local-view.js" data-three-dispose
+				data-three-options='{"group":"collab","autoOrbit":0.1,"frameSize":512,"camera":{"position":[1.7,1.5,1.2]}}'></canvas>
+			<div class="caption"><span class="local">User A</span> · own view, own faces</div>
+		</div>
+		<div>
+			<canvas id="collabRemote" class="tall" data-three="./scenes/remote-view.js" data-three-dispose
+				data-three-options='{"group":"collab","camera":{"position":[2.6,2.2,3.4]}}'></canvas>
+			<div class="caption"><span class="remote">Remote scene</span> · one viewport, both users' cameras</div>
+		</div>
+		<div>
+			<canvas id="collabB" class="tall" data-three="./scenes/local-view.js" data-three-dispose
+				data-three-options='{"group":"collab","autoOrbit":-0.08,"frameSize":512,"color":7358696,"camera":{"position":[-1.6,1.7,1.4]}}'></canvas>
+			<div class="caption"><span style="color:#7048e8;font-weight:600">User B</span> · same content, other angle</div>
+		</div>
+	</div>
+	<ul style="font-size:0.62em;margin-top:0.5em">
+		<li>Everyone looks at the <b>same bounded region</b>; each receives frames for their own eyes</li>
+		<li class="fragment" data-three-target="collabA" data-three-on-show="annotations" data-three-on-show-data='[[-0.033,-0.045,0.038],[0.12,0.05,0.0]]' data-three-on-hide="annotations" data-three-on-hide-data='[]'>Annotations are in remote space, so they are <b>shared as they are</b></li>
+	</ul>
+	<aside class="notes">Synchronize the viewport transform and the annotation list; each user keeps their own display placement.</aside>
+</section>
+
+<!-- ============================================================ 16. Live demo -->
+<section>
+	<div class="kicker">Live demo</div>
+	<h2 style="margin-bottom:0.3em">Live: local scene and remote scene</h2>
+	<div class="cols">
+		<div>
+			<canvas id="demoLocal" data-three="./scenes/local-view.js" data-three-dispose
+				data-three-options='{"group":"demo","interactive":true,"picking":true,"autoOrbit":0}'></canvas>
+			<div class="caption"><span class="local">Local</span> · drag to look around · <b>Shift+click</b> to annotate</div>
+		</div>
+		<div>
+			<canvas id="demoRemote" data-three="./scenes/remote-view.js" data-three-dispose
+				data-three-options='{"group":"demo","interactive":true}'></canvas>
+			<div class="caption"><span class="remote">Remote</span> · viewport, the user's face cameras, annotations</div>
+		</div>
+	</div>
+	<div class="controls-row">
+		<label>display size <input type="range" min="0.3" max="1.6" step="0.01" value="1" data-three-target="demoLocal" data-three-input="scale" data-three-key="value"></label>
+		<label>zoom <input type="range" min="0.5" max="4" step="0.01" value="1" data-three-target="demoLocal" data-three-input="zoom" data-three-key="value"></label>
+		<label>pan <input type="range" min="-0.6" max="0.6" step="0.01" value="0" data-three-target="demoLocal" data-three-input="pan" data-three-key="value"></label>
+		<label>stage <select data-three-target="demoLocal" data-three-input="stage">
+			<option value="raw">raw frames</option><option value="filtered">filtered</option>
+			<option value="positions">positions</option><option value="embedded" selected>depth-embedded</option>
+		</select></label>
+		<button data-three-target="demoLocal" data-three-click="clearAnnotations">clear annotations</button>
+		<button data-three-target="demoLocal" data-three-click="resetView">reset</button>
+	</div>
+	<aside class="notes">Both canvases run in this browser: the remote side is rendered locally here, with the same pipeline as the real WebRTC renderer.</aside>
+</section>
+
+<!-- ============================================================ 17. Remote renderer -->
+<section>
+	<div class="kicker">Remote, for real</div>
+	<h2>The remote renderer</h2>
+	<div class="cols">
+		<div class="card"><h3>Transport</h3><p>WebRTC data channel, browser to browser. One renderer serves several users.</p></div>
+		<div class="card"><h3>Scheduling</h3><p>Only the latest request per face is rendered; rendering, read-back and encoding overlap.</p></div>
+		<div class="card"><h3>Depth</h3><p>Distance inside the box, 12 bits, compressed — about 0.25 mm steps for a 1 m box.</p></div>
+		<div class="card"><h3>Colour</h3><p>Images (JPEG, WebP, PNG) or video (H.264, VP9, AV1) per face.</p></div>
+	</div>
+	<div class="placeholder" style="width:100%;height:120px;margin-top:0.7em">[screenshot or clip of the RemoteRenderer page]</div>
+	<aside class="notes">Video colour needs key frames when a face changes side, and a bounded backlog on slow clients.</aside>
+</section>
+
+<!-- ============================================================ 18. Measurements -->
+<section>
+	<div class="kicker">Remote, for real</div>
+	<h2>Frame rate and latency</h2>
+	<div class="cols-wide">
+		<img class="figure" src="../docs/benchmarks/2026-12-02-codec-resolution.svg" alt="Frames per second and round trip by codec and face resolution" style="width:100%">
+		<div>
+			<div class="stat" style="margin-bottom:12px"><div class="value">≈ 50 fps · 33–53 ms</div><div class="label">all codecs up to 512² per face</div></div>
+			<div class="stat" style="margin-bottom:12px"><div class="value">≈ 53 fps · 64–77 ms</div><div class="label">video codecs at 1024²</div></div>
+			<div class="stat"><div class="value">depth</div><div class="label">is most of the bytes and of the cost at 2048²</div></div>
+			<p class="note" style="margin-top:0.8em">One machine, desktop client, same browser; no headset, no real network.</p>
+		</div>
+	</div>
+	<aside class="notes">Mean of two passes, camera orbiting, 30 fps cap per face.</aside>
+</section>
+
+<!-- ============================================================ 19. Latency -->
+<section>
+	<div class="kicker">Remote, for real</div>
+	<h2>What a late frame looks like</h2>
+	<div class="cols-wide">
+		<div>
+			<canvas id="latencyCanvas" data-three="./scenes/latency.js" data-three-dispose></canvas>
+			<div class="controls-row">
+				<label>frame delay <input type="range" min="0" max="800" step="10" value="500" data-three-input="delay" data-three-key="ms"></label>
+				<span class="readout" id="latencyReadout">500 ms</span>
+				<label><input type="checkbox" checked data-three-input="frameCamera" data-three-key="on"> use the frame's own camera</label>
+			</div>
+		</div>
+		<ul style="font-size:0.66em">
+			<li>The box, the scene and the user's motion stay smooth: they are local</li>
+			<li>With the <b>frame's own camera</b>, late pixels are still clipped and placed at the right depth…</li>
+			<li>…but they look <b>painted on the faces</b>: the perspective is the old one</li>
+			<li class="muted">Untick: with the current camera, clipping and depth break as well</li>
+		</ul>
+	</div>
+	<aside class="notes">Removing the remaining error needs warping the frames with their depth: future work.</aside>
+</section>
+
+<!-- ============================================================ 20. Limits and next steps -->
+<section>
+	<div class="kicker">Wrap-up</div>
+	<h2>Limits and next steps</h2>
+	<div class="cols">
+		<div class="card">
+			<h3>Limits</h3>
+			<ul>
+				<li>Viewed from outside only</li>
+				<li>Fixed pixel size on the faces: close up, it shows</li>
+				<li>No depth (volume rendering, ray tracing): no clipping, no occlusion</li>
+				<li>Late frames: old perspective</li>
+			</ul>
+		</div>
+		<div class="card">
+			<h3>Next</h3>
+			<ul>
+				<li>Spherical display: one image, view from inside</li>
+				<li>Resolution adapted to the face's size on screen</li>
+				<li>Accumulate the depth into a point cloud: snapshots, less dependence on frame rate</li>
+				<li>Headset and network measurements, user studies</li>
+			</ul>
+		</div>
+	</div>
+</section>
+
+<!-- ============================================================ 21. Thanks -->
+<section>
+	<div class="cols-wide" style="align-items:center">
+		<div>
+			<h1 style="font-size:1.8em">Thank you</h1>
+			<p style="font-size:0.7em">Questions?</p>
+			<p style="font-size:0.55em;color:var(--ink-2)">Code · paper draft · slides:<br><a href="https://github.com/paulviville/HoloCube">github.com/paulviville/HoloCube</a></p>
+			<p style="font-size:0.55em" class="muted">[Author contact] · [Acknowledgements / funding]</p>
+		</div>
+		<canvas id="endCanvas" class="square" data-three="./scenes/holocube-live.js" data-three-dispose
+			data-three-options='{"autoOrbit":0.22,"camera":{"position":[1.6,1.6,2.0],"fov":40}}'></canvas>
+	</div>
+</section>
+
+</div></div>
+
+<script type="module">
+	import Reveal from "https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reveal.esm.js";
+	import Notes from "https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/plugin/notes/notes.esm.js";
+	import * as THREE from "../three/three.module.js";
+	import RevealThree from "./reveal-three.js";
+
+	const deck = new Reveal({
+		hash: true,
+		width: 1280,
+		height: 720,
+		margin: 0.04,
+		transition: "fade",
+		transitionSpeed: "fast",
+		center: false,
+		plugins: [Notes, RevealThree],
+		three: { THREE, maxPixelRatio: 2 },
+	});
+	await deck.initialize();
+	window.deck = deck;
+
+	// Readouts next to sliders (display only; the scenes get the values through reveal-three).
+	const bindReadout = (input, id, unit) => {
+		const el = document.getElementById(id);
+		input?.addEventListener("input", () => (el.textContent = `${input.value} ${unit}`));
+	};
+	bindReadout(document.querySelector('[data-three-input="radius"]'), "pickReadout", "mm");
+	bindReadout(document.querySelector('[data-three-input="delay"]'), "latencyReadout", "ms");
+</script>
+</body>
+</html>
