@@ -12,7 +12,8 @@
  *  16  f64  view[16]        face camera view matrix, remote space, column-major
  * 144  f64  projection[16]  face camera projection matrix, column-major
  * 272  u8   displayType   DISPLAY_TYPES index: 0 cube (HoloCube), 1 sphere (HoloSphere: one frame per
- *                       eye, axis 0, sign +1). A 272-byte request (older clients) is a cube.
+ *                       eye, axis 0, sign +1), 2 scan (HoloScan: one frame, centre eye, axis 0, sign +1).
+ *                       A 272-byte request (older clients) is a cube.
  * 273  7 bytes reserved
  *
  * FACE FRAME (renderer -> client), 296-byte header + colour bytes + depth bytes
@@ -41,7 +42,7 @@ export const MSG_REQUEST = 1;
 export const MSG_FRAME = 2;
 export const MSG_KEY_REQUEST = 3;
 export const EYES = ["left", "right"];
-export const DISPLAY_TYPES = ["cube", "sphere"];
+export const DISPLAY_TYPES = ["cube", "sphere", "scan"];
 export const AXES = ["x", "y", "z"];
 /**
  * Colour formats. image/*: one still image per frame. video/*: one WebCodecs EncodedVideoChunk per frame,
